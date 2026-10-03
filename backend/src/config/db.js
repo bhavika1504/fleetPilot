@@ -1,1 +1,7 @@
-// Mongoose connection factory – connects to MongoDB using MONGO_URI from env
+const mongoose = require('mongoose');
+async function connectDatabase(uri) {
+  mongoose.set('strictQuery', true);
+  await mongoose.connect(uri);
+  return mongoose.connection;
+}
+module.exports = { connectDatabase };

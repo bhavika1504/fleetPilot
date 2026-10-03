@@ -1,1 +1,6 @@
-// Winston/Morgan logger configuration for request and application logging
+const logger = {
+  info: (...args) => console.info(new Date().toISOString(), 'INFO', ...args),
+  warn: (...args) => console.warn(new Date().toISOString(), 'WARN', ...args),
+  error: (...args) => console.error(new Date().toISOString(), 'ERROR', ...args)
+};
+module.exports = logger;
