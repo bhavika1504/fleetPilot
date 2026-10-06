@@ -3,10 +3,12 @@ import { CommonModule } from '@angular/common';
 import { ReactiveFormsModule, FormBuilder, FormGroup, Validators } from '@angular/forms';
 import { RouterModule, Router } from '@angular/router';
 import { HttpClient } from '@angular/common/http';
+import { environment } from '../../../../environments/environment';
+import { AuthService } from '../../../core/services/auth.service';
 
 interface AuthResponse {
   success: boolean;
-  data: { token: string; refreshToken?: string; user: any };
+  data: { accessToken: string; refreshToken?: string; user: any };
   message: string;
 }
 
@@ -354,7 +356,8 @@ export class LoginComponent implements OnInit {
   constructor(
     private fb: FormBuilder,
     private http: HttpClient,
-    private router: Router
+    private router: Router,
+    private authService: AuthService
   ) {}
 
   ngOnInit(): void {
@@ -390,17 +393,17 @@ export class LoginComponent implements OnInit {
 
     const { email, password, rememberMe } = this.loginForm.value;
 
-    this.http.post<AuthResponse>('http://localhost:3000/api/auth/login', { email, password })
+    this.http.post<AuthResponse>(`${environment.apiUrl}/api/auth/login`, { email, password })
       .subscribe({
         next: (res) => {
           this.loading = false;
           if (res.success) {
-            localStorage.setItem('fp_access_token', res.data.token);
+            localStorage.setItem('fp_access_token', res.data.accessToken);
             if (res.data.refreshToken) {
               localStorage.setItem('fp_refresh_token', res.data.refreshToken);
             }
             if (res.data.user) {
-              localStorage.setItem('fp_user', JSON.stringify(res.data.user));
+              this.authService.updateCurrentUser(res.data.user);
             }
             if (rememberMe) {
               localStorage.setItem('fp_remember', 'true');
