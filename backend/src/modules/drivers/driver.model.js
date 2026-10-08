@@ -1,1 +1,16 @@
-// Mongoose Driver schema – name, licence, contact, status, assignedVehicle
+const mongoose = require('mongoose');
+
+const schema = new mongoose.Schema({
+  name: { type: String, required: true, trim: true },
+  licenseNumber: { type: String, required: true, unique: true, uppercase: true, trim: true },
+  licenseExpiry: { type: Date, required: true },
+  phone: { type: String, trim: true },
+  status: {
+    type: String,
+    enum: ['available', 'on_duty', 'off_duty', 'inactive'],
+    default: 'available'
+  },
+  assignedVehicle: { type: mongoose.Schema.Types.ObjectId, ref: 'Vehicle', default: null }
+}, { timestamps: true });
+
+module.exports = mongoose.models.Driver || mongoose.model('Driver', schema);
