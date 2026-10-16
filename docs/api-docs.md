@@ -16,6 +16,12 @@ All endpoints are prefixed with `/api`. JSON responses use `{ "success": boolean
 | GET | `/vehicles/:id` | Yes | Read a vehicle and its linked driver/documents |
 | PUT/PATCH | `/vehicles/:id` | Yes | Update vehicle fields |
 | DELETE | `/vehicles/:id` | Yes | Delete a vehicle |
+| GET | `/drivers` | Yes | List drivers; optional `status`, `search`, and `limit` filters |
+| POST | `/drivers` | Yes | Create a driver (`name`, `licenseNumber`, `licenseExpiry`, optional `phone`, `status`) |
+| GET | `/drivers/:id` | Yes | Read a driver and their assigned vehicle |
+| PUT/PATCH | `/drivers/:id` | Yes | Update driver fields |
+| PATCH | `/drivers/:id/assign` | Yes | Assign or unassign a vehicle (`vehicleId`) to a driver |
+| DELETE | `/drivers/:id` | Yes | Delete a driver |
 | GET | `/tracking/vehicles` | No | Latest known positions for map markers |
 | GET | `/tracking/vehicles/status` | No | Latest known positions and movement status |
 | POST | `/tracking/location` | Yes | Update a vehicle position; emits Socket.IO `vehicle:location` |
@@ -40,4 +46,4 @@ The optimizer returns stop order, Haversine distance in km, an estimated duratio
 
 ## Planned module endpoints
 
-Driver assignment, trips, maintenance, fuel/expense, analytics export, and notification APIs remain in their respective module folders and need controller/model implementation before they are available. Keep future additions under the module-specific prefix and retain the common response envelope.
+Trips, maintenance, fuel/expense, analytics export, and notification APIs remain in their respective module folders and need controller/model implementation before they are available. Keep future additions under the module-specific prefix and retain the common response envelope.
