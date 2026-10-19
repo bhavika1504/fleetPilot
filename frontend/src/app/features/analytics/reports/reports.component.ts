@@ -1,1 +1,8 @@
-// Report builder: configure parameters and download PDF/CSV analytics reports
+import { Component } from '@angular/core';
+
+@Component({
+  selector: 'app-reports',
+  standalone: true,
+  template: `<div class="page-container"><h2>Coming soon</h2></div>`
+})
+export class ReportsComponent {}

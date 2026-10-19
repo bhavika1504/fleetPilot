@@ -1,1 +1,8 @@
-// Notification centre: lists alerts with read/unread state and dismiss action
+import { Component } from '@angular/core';
+
+@Component({
+  selector: 'app-alert-list',
+  standalone: true,
+  template: `<div class="page-container"><h2>Coming soon</h2></div>`
+})
+export class AlertListComponent {}

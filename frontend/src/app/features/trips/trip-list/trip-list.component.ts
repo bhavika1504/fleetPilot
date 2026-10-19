@@ -1,1 +1,8 @@
-// Paginated active and scheduled trips list with status filters
+import { Component } from '@angular/core';
+
+@Component({
+  selector: 'app-trip-list',
+  standalone: true,
+  template: `<div class="page-container"><h2>Coming soon</h2></div>`
+})
+export class TripListComponent {}
