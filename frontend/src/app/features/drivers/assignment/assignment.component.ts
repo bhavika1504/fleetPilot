@@ -4,8 +4,9 @@ import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router, RouterModule } from '@angular/router';
 import { forkJoin } from 'rxjs';
 import { ApiService } from '../../../core/services/api.service';
+import { VehiclesService, Vehicle } from '../../../core/services/vehicles.service';
 import { environment } from '../../../../environments/environment';
-import { AssignedVehicleRef, Driver } from '../driver.model';
+import { Driver } from '../driver.model';
 
 @Component({
   selector: 'app-driver-assignment',
@@ -52,7 +53,7 @@ import { AssignedVehicleRef, Driver } from '../driver.model';
             <div class="detail-row">
               <span class="text-muted text-sm">Current Vehicle</span>
               <span *ngIf="driver.assignedVehicle; else noneTpl" class="badge badge-accent">
-                {{ driver.assignedVehicle.plateNumber }} · {{ driver.assignedVehicle.make }} {{ driver.assignedVehicle.model }}
+                {{ driver.assignedVehicle.registrationNumber || driver.assignedVehicle.plateNumber }} · {{ driver.assignedVehicle.make }} {{ driver.assignedVehicle.model }}
               </span>
               <ng-template #noneTpl>
                 <span class="text-muted">Unassigned</span>
@@ -72,7 +73,7 @@ import { AssignedVehicleRef, Driver } from '../driver.model';
               <select id="vehicleSelect" class="form-control" [(ngModel)]="selectedVehicleId">
                 <option value="">-- Unassigned --</option>
                 <option *ngFor="let vehicle of vehicles" [value]="vehicle._id" [disabled]="isAssignedToOther(vehicle)">
-                  {{ vehicle.plateNumber }} — {{ vehicle.make }} {{ vehicle.model }}
+                  {{ vehicle.registrationNumber || vehicle.plateNumber }} — {{ vehicle.make }} {{ vehicle.model }}
                   ({{ isAssignedToOther(vehicle) ? 'Assigned to another driver' : (vehicle.status || 'available') }})
                 </option>
               </select>
@@ -113,7 +114,7 @@ export class AssignmentComponent implements OnInit {
   readonly apiBaseUrl = environment.apiUrl;
   driverId = '';
   driver: Driver | null = null;
-  vehicles: AssignedVehicleRef[] = [];
+  vehicles: Vehicle[] = [];
   selectedVehicleId = '';
   loading = false;
   saving = false;
@@ -122,6 +123,7 @@ export class AssignmentComponent implements OnInit {
 
   constructor(
     private api: ApiService,
+    private vehiclesService: VehiclesService,
     private route: ActivatedRoute,
     private router: Router
   ) {}
@@ -138,13 +140,19 @@ export class AssignmentComponent implements OnInit {
     this.errorMessage = '';
     forkJoin({
       driverRes: this.api.get<Driver>(`/api/drivers/${this.driverId}`),
-      vehiclesRes: this.api.get<AssignedVehicleRef[]>('/api/vehicles', { limit: 200 })
+      vehiclesRes: this.vehiclesService.list({ status: 'available', limit: 200 })
     }).subscribe({
       next: ({ driverRes, vehiclesRes }) => {
         this.loading = false;
         this.driver = driverRes.data || null;
-        this.vehicles = vehiclesRes.data || [];
-        this.selectedVehicleId = this.driver?.assignedVehicle?._id || '';
+        const available = vehiclesRes.data || [];
+        const current = this.driver?.assignedVehicle;
+        if (current && !available.some(v => v._id === current._id)) {
+          this.vehicles = [current as Vehicle, ...available];
+        } else {
+          this.vehicles = available;
+        }
+        this.selectedVehicleId = current?._id || '';
       },
       error: (err) => {
         this.loading = false;
@@ -153,8 +161,9 @@ export class AssignmentComponent implements OnInit {
     });
   }
 
-  isAssignedToOther(vehicle: AssignedVehicleRef): boolean {
-    return !!vehicle.driver && String(vehicle.driver) !== String(this.driverId);
+  isAssignedToOther(vehicle: Vehicle): boolean {
+    const assignedDriverId = typeof vehicle.driver === 'string' ? vehicle.driver : vehicle.driver?._id;
+    return !!assignedDriverId && String(assignedDriverId) !== String(this.driverId);
   }
 
   unassign(): void {

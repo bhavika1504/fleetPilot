@@ -12,7 +12,7 @@ async function list(req, res) {
   }
   const limit = Math.min(200, Math.max(1, Number(req.query.limit) || 100));
   const rows = await Driver.find(query)
-    .populate('assignedVehicle', 'plateNumber make model status')
+    .populate('assignedVehicle', 'registrationNumber plateNumber make model status')
     .sort({ updatedAt: -1 })
     .limit(limit)
     .lean();
@@ -32,7 +32,7 @@ async function create(req, res) {
 }
 
 async function get(req, res) {
-  const driver = await Driver.findById(req.params.id).populate('assignedVehicle', 'plateNumber make model year status');
+  const driver = await Driver.findById(req.params.id).populate('assignedVehicle', 'registrationNumber plateNumber make model year status');
   if (!driver) throw Object.assign(new Error('Driver not found'), { status: 404 });
   return sendSuccess(res, driver);
 }
@@ -43,7 +43,7 @@ async function update(req, res) {
       req.params.id,
       req.body,
       { new: true, runValidators: true }
-    ).populate('assignedVehicle', 'plateNumber make model status');
+    ).populate('assignedVehicle', 'registrationNumber plateNumber make model status');
     if (!driver) throw Object.assign(new Error('Driver not found'), { status: 404 });
     return sendSuccess(res, driver, 'Driver updated');
   } catch (err) {
@@ -80,7 +80,7 @@ async function assign(req, res) {
     await driver.save();
   }
 
-  const populated = await Driver.findById(driver._id).populate('assignedVehicle', 'plateNumber make model status');
+  const populated = await Driver.findById(driver._id).populate('assignedVehicle', 'registrationNumber plateNumber make model status');
   return sendSuccess(res, populated, vehicleId ? 'Vehicle assigned to driver' : 'Vehicle unassigned from driver');
 }
 

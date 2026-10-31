@@ -105,7 +105,7 @@ import { Driver } from '../driver.model';
                 <td>
                   <ng-container *ngIf="driver.assignedVehicle; else unassignedTpl">
                     <span class="badge badge-accent">
-                      {{ driver.assignedVehicle.plateNumber }} · {{ driver.assignedVehicle.make }} {{ driver.assignedVehicle.model }}
+                      {{ driver.assignedVehicle.registrationNumber || driver.assignedVehicle.plateNumber }} · {{ driver.assignedVehicle.make }} {{ driver.assignedVehicle.model }}
                     </span>
                   </ng-container>
                   <ng-template #unassignedTpl>

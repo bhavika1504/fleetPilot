@@ -2,7 +2,8 @@ export type DriverStatus = 'available' | 'on_duty' | 'off_duty' | 'inactive';
 
 export interface AssignedVehicleRef {
   _id: string;
-  plateNumber: string;
+  registrationNumber?: string;
+  plateNumber?: string;
   make: string;
   model: string;
   status?: string;
