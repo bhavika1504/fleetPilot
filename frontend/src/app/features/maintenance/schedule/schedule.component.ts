@@ -1,658 +1,362 @@
-import { Component, OnInit, inject } from '@angular/core';
-import { CommonModule, DatePipe } from '@angular/common';
-import { HttpClient, HttpHeaders } from '@angular/common/http';
-import { ReactiveFormsModule, FormBuilder, FormGroup, Validators } from '@angular/forms';
-
-interface MaintenanceRecord {
-  _id: string;
-  vehicleId: string;
-  vehiclePlate: string;
-  serviceType: string;
-  scheduledDate: string;
-  scheduledOdometer: number;
-  lastDoneDate: string | null;
-  lastDoneOdometer: number | null;
-  workshop: string;
-  estimatedCost: number;
-  actualCost?: number;
-  technicianName?: string;
-  status: 'scheduled' | 'overdue' | 'due-soon' | 'completed';
-  notes?: string;
-}
-
-interface Vehicle {
-  _id: string;
-  plate: string;
-  make: string;
-  model: string;
-}
-
-interface ApiResponse<T> {
-  success: boolean;
-  data: T;
-  message: string;
-}
+import { Component, OnInit } from '@angular/core';
+import { CommonModule } from '@angular/common';
+import { FormsModule, ReactiveFormsModule, FormBuilder, FormGroup, Validators } from '@angular/forms';
+import { forkJoin } from 'rxjs';
+import {
+  MaintenanceService,
+  MaintenanceRecord,
+  MaintenanceVehicleRef,
+  MaintenanceStatus
+} from '../../../core/services/maintenance.service';
+import { VehiclesService, Vehicle } from '../../../core/services/vehicles.service';
 
 @Component({
   selector: 'app-schedule',
   standalone: true,
-  imports: [CommonModule, ReactiveFormsModule, DatePipe],
+  imports: [CommonModule, FormsModule, ReactiveFormsModule],
   template: `
-    <div class="schedule-container">
+    <div class="page-container">
       <div class="page-header">
         <div>
-          <h1>Maintenance Schedule</h1>
-          <p class="subtitle">Track upcoming and overdue vehicle maintenance</p>
+          <h1 class="page-title">Maintenance</h1>
+          <p class="page-subtitle">Schedule vehicle servicing and track overdue items</p>
         </div>
-        <button class="btn btn-primary" (click)="toggleScheduleForm()">
-          <span>+</span> Schedule Service
+        <button type="button" class="btn btn-primary" (click)="toggleForm()">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="M19 13h-6v6h-2v-6H5v-2h6V5h2v6h6v2z"/></svg>
+          {{ showForm ? 'Close Form' : 'Schedule Maintenance' }}
         </button>
       </div>
 
-      <!-- Toast -->
-      <div *ngIf="toast" class="toast" [class.toast-success]="toast.type === 'success'" [class.toast-error]="toast.type === 'error'">
-        {{ toast.message }}
-      </div>
-
       <!-- Schedule Form -->
-      <div *ngIf="showScheduleForm" class="card schedule-form-card">
-        <h3>Schedule New Service</h3>
-        <form [formGroup]="scheduleForm" (ngSubmit)="submitSchedule()">
-          <div class="form-row">
-            <div class="form-group">
-              <label>Vehicle</label>
-              <select class="form-control" formControlName="vehicleId">
-                <option value="">Select Vehicle</option>
-                <option *ngFor="let v of vehicles" [value]="v._id">{{ v.plate }} – {{ v.make }} {{ v.model }}</option>
-              </select>
+      <div class="card form-card mb-6" *ngIf="showForm">
+        <div class="card-header">
+          <h3>Schedule Maintenance</h3>
+        </div>
+        <form [formGroup]="form" (ngSubmit)="onSubmit()" novalidate>
+          <div class="card-body">
+            <div class="grid grid-cols-2">
+              <div class="form-group">
+                <label for="vehicle">Vehicle *</label>
+                <select id="vehicle" class="form-control" [class.is-invalid]="isFieldInvalid('vehicle')" formControlName="vehicle">
+                  <option value="">Select vehicle</option>
+                  <option *ngFor="let v of vehicles" [value]="v._id" [disabled]="v.status === 'in_use'">
+                    {{ v.registrationNumber || v.plateNumber }} — {{ v.make }} {{ v.model }}
+                    ({{ v.status === 'in_use' ? 'In use — unavailable' : v.status }})
+                  </option>
+                </select>
+                <div class="form-error" *ngIf="isFieldInvalid('vehicle')">Vehicle is required.</div>
+              </div>
+
+              <div class="form-group">
+                <label for="type">Service Type *</label>
+                <select id="type" class="form-control" formControlName="type">
+                  <option value="oil_change">Oil Change</option>
+                  <option value="tyre">Tyre</option>
+                  <option value="brake">Brake</option>
+                  <option value="inspection">Inspection</option>
+                  <option value="repair">Repair</option>
+                  <option value="other">Other</option>
+                </select>
+              </div>
+
+              <div class="form-group">
+                <label for="scheduledDate">Scheduled Date *</label>
+                <input id="scheduledDate" type="date" class="form-control"
+                  [class.is-invalid]="isFieldInvalid('scheduledDate')" formControlName="scheduledDate" />
+                <div class="form-error" *ngIf="isFieldInvalid('scheduledDate')">Scheduled date is required.</div>
+              </div>
+
+              <div class="form-group">
+                <label for="cost">Estimated Cost</label>
+                <input id="cost" type="number" min="0" step="0.01" class="form-control"
+                  [class.is-invalid]="isFieldInvalid('cost')" formControlName="cost" placeholder="0" />
+                <div class="form-error" *ngIf="isFieldInvalid('cost')">Cost must be 0 or greater.</div>
+              </div>
             </div>
+
             <div class="form-group">
-              <label>Service Type</label>
-              <select class="form-control" formControlName="serviceType">
-                <option value="">Select Type</option>
-                <option value="oil-change">Oil Change</option>
-                <option value="tyre-rotation">Tyre Rotation</option>
-                <option value="brake-service">Brake Service</option>
-                <option value="engine-check">Engine Check</option>
-                <option value="full-service">Full Service</option>
-                <option value="other">Other</option>
-              </select>
+              <label for="description">Description</label>
+              <input id="description" type="text" class="form-control" formControlName="description"
+                placeholder="e.g. 50,000 km routine service" />
+            </div>
+
+            <div class="form-group">
+              <label for="notes">Notes</label>
+              <textarea id="notes" class="form-control" formControlName="notes" placeholder="Workshop or parts notes..."></textarea>
             </div>
           </div>
-          <div class="form-row">
-            <div class="form-group">
-              <label>Scheduled Date</label>
-              <input class="form-control" type="date" formControlName="scheduledDate" />
-            </div>
-            <div class="form-group">
-              <label>Scheduled Odometer (km)</label>
-              <input class="form-control" type="number" formControlName="scheduledOdometer" placeholder="150000" />
-            </div>
-          </div>
-          <div class="form-row">
-            <div class="form-group">
-              <label>Workshop / Mechanic</label>
-              <input class="form-control" type="text" formControlName="workshop" placeholder="Workshop name" />
-            </div>
-            <div class="form-group">
-              <label>Estimated Cost (R)</label>
-              <input class="form-control" type="number" formControlName="estimatedCost" placeholder="1500" />
-            </div>
-          </div>
-          <div class="form-group">
-            <label>Notes</label>
-            <textarea class="form-control" formControlName="notes" rows="3" placeholder="Additional notes..."></textarea>
-          </div>
-          <div class="form-actions">
-            <button type="button" class="btn btn-secondary" (click)="toggleScheduleForm()">Cancel</button>
-            <button type="submit" class="btn btn-primary" [disabled]="scheduleForm.invalid || submitting">
-              {{ submitting ? 'Scheduling...' : 'Schedule Service' }}
+          <div class="card-footer flex justify-end gap-3">
+            <button type="button" class="btn btn-secondary" (click)="toggleForm()">Cancel</button>
+            <button type="submit" class="btn btn-primary" [disabled]="saving">
+              <span *ngIf="saving" class="spinner spinner-sm spinner-white"></span>
+              {{ saving ? 'Scheduling...' : 'Save Schedule' }}
             </button>
           </div>
         </form>
       </div>
 
-      <!-- Completion Form Modal -->
-      <div *ngIf="completingRecord" class="modal-overlay" (click)="closeCompleteForm()">
-        <div class="modal-card card" (click)="$event.stopPropagation()">
-          <h3>Mark Service Complete</h3>
-          <p class="modal-subtitle">{{ completingRecord.vehiclePlate }} — {{ formatServiceType(completingRecord.serviceType) }}</p>
-          <form [formGroup]="completeForm" (ngSubmit)="submitComplete()">
-            <div class="form-row">
-              <div class="form-group">
-                <label>Actual Date</label>
-                <input class="form-control" type="date" formControlName="actualDate" />
-              </div>
-              <div class="form-group">
-                <label>Actual Cost (R)</label>
-                <input class="form-control" type="number" formControlName="actualCost" placeholder="1200" />
-              </div>
-            </div>
-            <div class="form-group">
-              <label>Technician Name</label>
-              <input class="form-control" type="text" formControlName="technicianName" placeholder="John Smith" />
-            </div>
-            <div class="form-group">
-              <label>Notes</label>
-              <textarea class="form-control" formControlName="notes" rows="3" placeholder="Service notes..."></textarea>
-            </div>
-            <div class="form-actions">
-              <button type="button" class="btn btn-secondary" (click)="closeCompleteForm()">Cancel</button>
-              <button type="submit" class="btn btn-primary" [disabled]="completeForm.invalid || submitting">
-                {{ submitting ? 'Saving...' : 'Mark Complete' }}
-              </button>
-            </div>
-          </form>
+      <!-- Filters -->
+      <div class="filter-bar">
+        <div class="search-box">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="#9ca3af"><path d="M15.5 14h-.79l-.28-.27A6.471 6.471 0 0 0 16 9.5 6.5 6.5 0 1 0 9.5 16c1.61 0 3.09-.59 4.23-1.57l.27.28v.79l5 4.99L20.49 19l-4.99-5zm-6 0C7.01 14 5 11.99 5 9.5S7.01 5 9.5 5 14 7.01 14 9.5 11.99 14 9.5 14z"/></svg>
+          <input type="text" [(ngModel)]="searchQuery" (ngModelChange)="applyFilters()"
+            placeholder="Search by vehicle, type or description..." class="search-input"/>
         </div>
+
+        <select class="filter-select" [(ngModel)]="statusFilter" (ngModelChange)="loadData()">
+          <option value="">All Statuses</option>
+          <option value="scheduled">Scheduled</option>
+          <option value="in_progress">In Progress</option>
+          <option value="completed">Completed</option>
+        </select>
+
+        <button class="btn btn-secondary" (click)="loadData()">Refresh</button>
       </div>
 
-      <!-- Loading -->
-      <div *ngIf="loading" class="loading-state">
-        <div class="spinner"></div>
+      <div class="loading-container" *ngIf="loading">
+        <div class="spinner spinner-lg"></div>
         <p>Loading maintenance schedule...</p>
       </div>
 
-      <!-- Error -->
-      <div *ngIf="error && !loading" class="alert alert-danger">{{ error }}</div>
+      <div class="alert alert-danger" *ngIf="errorMessage && !loading">{{ errorMessage }}</div>
+      <div class="alert alert-success" *ngIf="successMessage">{{ successMessage }}</div>
 
-      <!-- Content -->
-      <div *ngIf="!loading" class="schedule-content">
-        <!-- Summary Stats -->
-        <div class="stats-row">
-          <div class="stat-card">
-            <div class="stat-value">{{ upcomingRecords.length }}</div>
-            <div class="stat-label">Upcoming</div>
-          </div>
-          <div class="stat-card stat-warning">
-            <div class="stat-value">{{ dueSoonRecords.length }}</div>
-            <div class="stat-label">Due Soon</div>
-          </div>
-          <div class="stat-card stat-danger">
-            <div class="stat-value">{{ overdueRecords.length }}</div>
-            <div class="stat-label">Overdue</div>
-          </div>
-          <div class="stat-card stat-info">
-            <div class="stat-value">R {{ totalEstimatedCost | number }}</div>
-            <div class="stat-label">Est. Total Cost</div>
-          </div>
-        </div>
+      <div class="empty-state" *ngIf="!loading && !errorMessage && filteredRecords.length === 0">
+        <h3>No maintenance records</h3>
+        <p>{{ searchQuery || statusFilter ? 'Try adjusting your filters.' : 'Schedule your first vehicle maintenance.' }}</p>
+      </div>
 
-        <!-- Overdue Section -->
-        <div *ngIf="overdueRecords.length > 0" class="section overdue-section">
-          <h2 class="section-title"><span class="dot dot-danger"></span> Overdue ({{ overdueRecords.length }})</h2>
-          <div class="cards-grid">
-            <div *ngFor="let record of overdueRecords" class="maintenance-card overdue-card">
-              <div class="card-header">
-                <div class="vehicle-info">
-                  <span class="plate">{{ record.vehiclePlate }}</span>
-                  <span class="badge badge-danger">Overdue</span>
-                </div>
-                <div class="service-type">{{ formatServiceType(record.serviceType) }}</div>
-              </div>
-              <div class="card-body">
-                <div class="detail-row">
-                  <span class="detail-label">📅 Due Date</span>
-                  <span class="detail-value overdue-text">{{ record.scheduledDate | date:'mediumDate' }}</span>
-                </div>
-                <div class="detail-row">
-                  <span class="detail-label">🛣️ Due Odometer</span>
-                  <span class="detail-value">{{ record.scheduledOdometer | number }} km</span>
-                </div>
-                <div class="detail-row" *ngIf="record.lastDoneDate">
-                  <span class="detail-label">✅ Last Done</span>
-                  <span class="detail-value">{{ record.lastDoneDate | date:'mediumDate' }}</span>
-                </div>
-                <div class="detail-row" *ngIf="record.workshop">
-                  <span class="detail-label">🔧 Workshop</span>
-                  <span class="detail-value">{{ record.workshop }}</span>
-                </div>
-                <div class="detail-row">
-                  <span class="detail-label">💰 Est. Cost</span>
-                  <span class="detail-value">R {{ record.estimatedCost | number }}</span>
-                </div>
-                <div class="detail-row" *ngIf="record.notes">
-                  <span class="detail-label">📝 Notes</span>
-                  <span class="detail-value">{{ record.notes }}</span>
-                </div>
-              </div>
-              <div class="card-footer">
-                <button class="btn btn-primary btn-sm" (click)="openCompleteForm(record)">✓ Mark Complete</button>
-              </div>
-            </div>
-          </div>
-        </div>
-
-        <!-- Due Soon Section -->
-        <div *ngIf="dueSoonRecords.length > 0" class="section due-soon-section">
-          <h2 class="section-title"><span class="dot dot-warning"></span> Due Soon ({{ dueSoonRecords.length }})</h2>
-          <div class="cards-grid">
-            <div *ngFor="let record of dueSoonRecords" class="maintenance-card due-soon-card">
-              <div class="card-header">
-                <div class="vehicle-info">
-                  <span class="plate">{{ record.vehiclePlate }}</span>
-                  <span class="badge badge-warning">Due Soon</span>
-                </div>
-                <div class="service-type">{{ formatServiceType(record.serviceType) }}</div>
-              </div>
-              <div class="card-body">
-                <div class="detail-row">
-                  <span class="detail-label">📅 Due Date</span>
-                  <span class="detail-value warning-text">{{ record.scheduledDate | date:'mediumDate' }}</span>
-                </div>
-                <div class="detail-row">
-                  <span class="detail-label">🛣️ Due Odometer</span>
-                  <span class="detail-value">{{ record.scheduledOdometer | number }} km</span>
-                </div>
-                <div class="detail-row" *ngIf="record.lastDoneDate">
-                  <span class="detail-label">✅ Last Done</span>
-                  <span class="detail-value">{{ record.lastDoneDate | date:'mediumDate' }}</span>
-                </div>
-                <div class="detail-row" *ngIf="record.workshop">
-                  <span class="detail-label">🔧 Workshop</span>
-                  <span class="detail-value">{{ record.workshop }}</span>
-                </div>
-                <div class="detail-row">
-                  <span class="detail-label">💰 Est. Cost</span>
-                  <span class="detail-value">R {{ record.estimatedCost | number }}</span>
-                </div>
-              </div>
-              <div class="card-footer">
-                <button class="btn btn-primary btn-sm" (click)="openCompleteForm(record)">✓ Mark Complete</button>
-              </div>
-            </div>
-          </div>
-        </div>
-
-        <!-- Upcoming Section -->
-        <div class="section upcoming-section">
-          <h2 class="section-title"><span class="dot dot-primary"></span> Upcoming ({{ upcomingRecords.length }})</h2>
-          <div *ngIf="upcomingRecords.length === 0 && overdueRecords.length === 0 && dueSoonRecords.length === 0" class="empty-state">
-            <div class="empty-icon">🔧</div>
-            <p>No maintenance scheduled. Click "Schedule Service" to add one.</p>
-          </div>
-          <div class="cards-grid">
-            <div *ngFor="let record of upcomingRecords" class="maintenance-card upcoming-card">
-              <div class="card-header">
-                <div class="vehicle-info">
-                  <span class="plate">{{ record.vehiclePlate }}</span>
-                  <span class="badge badge-info">Upcoming</span>
-                </div>
-                <div class="service-type">{{ formatServiceType(record.serviceType) }}</div>
-              </div>
-              <div class="card-body">
-                <div class="detail-row">
-                  <span class="detail-label">📅 Due Date</span>
-                  <span class="detail-value">{{ record.scheduledDate | date:'mediumDate' }}</span>
-                </div>
-                <div class="detail-row">
-                  <span class="detail-label">🛣️ Due Odometer</span>
-                  <span class="detail-value">{{ record.scheduledOdometer | number }} km</span>
-                </div>
-                <div class="detail-row" *ngIf="record.lastDoneDate">
-                  <span class="detail-label">✅ Last Done</span>
-                  <span class="detail-value">{{ record.lastDoneDate | date:'mediumDate' }}</span>
-                </div>
-                <div class="detail-row" *ngIf="record.workshop">
-                  <span class="detail-label">🔧 Workshop</span>
-                  <span class="detail-value">{{ record.workshop }}</span>
-                </div>
-                <div class="detail-row">
-                  <span class="detail-label">💰 Est. Cost</span>
-                  <span class="detail-value">R {{ record.estimatedCost | number }}</span>
-                </div>
-              </div>
-              <div class="card-footer">
-                <button class="btn btn-primary btn-sm" (click)="openCompleteForm(record)">✓ Mark Complete</button>
-              </div>
-            </div>
-          </div>
+      <!-- Table -->
+      <div class="table-card card" *ngIf="!loading && !errorMessage && filteredRecords.length > 0">
+        <div class="table-wrapper">
+          <table class="table">
+            <thead>
+              <tr>
+                <th>Vehicle</th>
+                <th>Type</th>
+                <th>Description</th>
+                <th>Scheduled Date</th>
+                <th>Cost</th>
+                <th>Status</th>
+                <th class="actions-col">Actions</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr *ngFor="let rec of filteredRecords" class="table-row" [class.overdue-row]="isOverdue(rec)">
+                <td class="font-semibold">{{ vehicleLabel(rec.vehicle) }}</td>
+                <td class="capitalize">{{ formatText(rec.type) }}</td>
+                <td>{{ rec.description || '—' }}</td>
+                <td>
+                  <span>{{ rec.scheduledDate | date:'mediumDate' }}</span>
+                  <span *ngIf="isOverdue(rec)" class="badge badge-danger ml-2">Overdue</span>
+                </td>
+                <td>{{ rec.cost ? ('₹' + (rec.cost | number:'1.0-0')) : '—' }}</td>
+                <td>
+                  <span class="badge" [ngClass]="statusBadgeClass(rec.status)">
+                    {{ formatText(rec.status) }}
+                  </span>
+                </td>
+                <td class="actions-cell">
+                  <button *ngIf="rec.status === 'scheduled'" type="button" class="btn btn-primary btn-sm"
+                    (click)="changeStatus(rec, 'in_progress')" [disabled]="updatingId === rec._id">
+                    Start
+                  </button>
+                  <button *ngIf="rec.status === 'in_progress'" type="button" class="btn btn-success btn-sm"
+                    (click)="changeStatus(rec, 'completed')" [disabled]="updatingId === rec._id">
+                    Complete
+                  </button>
+                  <span *ngIf="rec.status === 'completed'" class="text-xs text-muted">Done</span>
+                </td>
+              </tr>
+            </tbody>
+          </table>
         </div>
       </div>
     </div>
   `,
   styles: [`
-    .schedule-container {
-      padding: 24px;
-      max-width: 1400px;
-      margin: 0 auto;
+    .page-container { padding: 1.5rem; max-width: 1400px; margin: 0 auto; }
+    .filter-bar { display: flex; gap: 0.75rem; margin-bottom: 1.5rem; flex-wrap: wrap; }
+    .search-box {
+      display: flex; align-items: center; gap: 0.5rem;
+      background: var(--color-white); border: 1.5px solid var(--color-gray-300); border-radius: var(--radius-lg);
+      padding: 0 0.875rem; flex: 1; min-width: 220px;
     }
-    .page-header {
-      display: flex;
-      align-items: flex-start;
-      justify-content: space-between;
-      margin-bottom: 24px;
+    .search-input {
+      border: none; outline: none; font-size: 0.9rem; color: var(--color-gray-700);
+      padding: 0.625rem 0; background: transparent; width: 100%;
     }
-    .page-header h1 {
-      font-size: 1.75rem;
-      font-weight: 700;
-      color: #1a2744;
-      margin: 0 0 4px;
+    .filter-select {
+      padding: 0.625rem 0.875rem; border: 1.5px solid var(--color-gray-300); border-radius: var(--radius-lg);
+      font-size: 0.9rem; color: var(--color-gray-700); background: var(--color-white); outline: none; cursor: pointer;
     }
-    .subtitle {
-      color: #6b7280;
-      margin: 0;
-      font-size: 0.9rem;
+    .loading-container {
+      display: flex; flex-direction: column; align-items: center; padding: 4rem;
+      gap: 1rem; color: var(--color-gray-500);
     }
-    .toast {
-      position: fixed;
-      top: 20px;
-      right: 20px;
-      padding: 12px 20px;
-      border-radius: 8px;
-      color: white;
-      font-weight: 500;
-      z-index: 9999;
-      animation: slideIn 0.3s ease;
-    }
-    .toast-success { background: #10b981; }
-    .toast-error { background: #ef4444; }
-    @keyframes slideIn { from { transform: translateX(100px); opacity: 0; } to { transform: translateX(0); opacity: 1; } }
-    .schedule-form-card {
-      margin-bottom: 24px;
-      padding: 24px;
-      border-left: 4px solid #0ea5e9;
-    }
-    .schedule-form-card h3 {
-      margin: 0 0 20px;
-      color: #1a2744;
-    }
-    .form-row {
-      display: grid;
-      grid-template-columns: 1fr 1fr;
-      gap: 16px;
-    }
-    @media (max-width: 640px) { .form-row { grid-template-columns: 1fr; } }
-    .form-actions {
-      display: flex;
-      gap: 12px;
-      justify-content: flex-end;
-      margin-top: 20px;
-    }
-    .modal-overlay {
-      position: fixed;
-      inset: 0;
-      background: rgba(0,0,0,0.5);
-      z-index: 1000;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-    }
-    .modal-card {
-      width: 100%;
-      max-width: 520px;
-      padding: 28px;
-      margin: 16px;
-    }
-    .modal-card h3 { margin: 0 0 4px; color: #1a2744; }
-    .modal-subtitle { color: #6b7280; margin: 0 0 20px; font-size: 0.9rem; }
-    .loading-state {
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-      padding: 60px;
-      color: #6b7280;
-      gap: 16px;
-    }
-    .stats-row {
-      display: grid;
-      grid-template-columns: repeat(4, 1fr);
-      gap: 16px;
-      margin-bottom: 28px;
-    }
-    @media (max-width: 768px) { .stats-row { grid-template-columns: repeat(2, 1fr); } }
-    .stat-card {
-      background: white;
-      border-radius: 12px;
-      padding: 20px;
-      box-shadow: 0 1px 3px rgba(0,0,0,0.1);
-      text-align: center;
-      border-top: 4px solid #0ea5e9;
-    }
-    .stat-card.stat-warning { border-top-color: #f59e0b; }
-    .stat-card.stat-danger { border-top-color: #ef4444; }
-    .stat-card.stat-info { border-top-color: #6366f1; }
-    .stat-value { font-size: 1.75rem; font-weight: 700; color: #1a2744; }
-    .stat-label { font-size: 0.8rem; color: #6b7280; margin-top: 4px; text-transform: uppercase; letter-spacing: 0.05em; }
-    .section { margin-bottom: 32px; }
-    .section-title {
-      font-size: 1.1rem;
-      font-weight: 600;
-      color: #1a2744;
-      margin-bottom: 16px;
-      display: flex;
-      align-items: center;
-      gap: 8px;
-    }
-    .dot {
-      width: 10px;
-      height: 10px;
-      border-radius: 50%;
-      display: inline-block;
-    }
-    .dot-danger { background: #ef4444; }
-    .dot-warning { background: #f59e0b; }
-    .dot-primary { background: #0ea5e9; }
-    .cards-grid {
-      display: grid;
-      grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
-      gap: 16px;
-    }
-    .maintenance-card {
-      background: white;
-      border-radius: 12px;
-      box-shadow: 0 1px 3px rgba(0,0,0,0.1);
-      overflow: hidden;
-      transition: box-shadow 0.2s;
-    }
-    .maintenance-card:hover { box-shadow: 0 4px 12px rgba(0,0,0,0.15); }
-    .overdue-card { border-left: 4px solid #ef4444; }
-    .due-soon-card { border-left: 4px solid #f59e0b; }
-    .upcoming-card { border-left: 4px solid #0ea5e9; }
-    .card-header {
-      padding: 16px 16px 12px;
-      border-bottom: 1px solid #f3f4f6;
-      display: flex;
-      flex-direction: column;
-      gap: 4px;
-    }
-    .vehicle-info { display: flex; align-items: center; gap: 8px; }
-    .plate {
-      font-size: 1rem;
-      font-weight: 700;
-      color: #1a2744;
-      font-family: 'Courier New', monospace;
-      background: #f1f5f9;
-      padding: 2px 8px;
-      border-radius: 4px;
-    }
-    .service-type { font-size: 0.85rem; color: #6b7280; margin-top: 2px; }
-    .card-body { padding: 16px; }
-    .detail-row {
-      display: flex;
-      justify-content: space-between;
-      align-items: flex-start;
-      padding: 6px 0;
-      border-bottom: 1px solid #f9fafb;
-      font-size: 0.875rem;
-      gap: 8px;
-    }
-    .detail-row:last-child { border-bottom: none; }
-    .detail-label { color: #6b7280; white-space: nowrap; }
-    .detail-value { font-weight: 500; color: #374151; text-align: right; }
-    .overdue-text { color: #ef4444; font-weight: 600; }
-    .warning-text { color: #d97706; font-weight: 600; }
-    .card-footer {
-      padding: 12px 16px;
-      background: #f9fafb;
-      border-top: 1px solid #f3f4f6;
-    }
-    .btn-sm { padding: 6px 14px; font-size: 0.8rem; }
-    .badge { padding: 3px 10px; border-radius: 999px; font-size: 0.75rem; font-weight: 600; }
-    .badge-danger { background: #fee2e2; color: #dc2626; }
-    .badge-warning { background: #fef3c7; color: #d97706; }
-    .badge-info { background: #e0f2fe; color: #0369a1; }
-    .empty-state {
-      text-align: center;
-      padding: 60px 20px;
-      color: #9ca3af;
-    }
-    .empty-icon { font-size: 3rem; margin-bottom: 12px; }
+    .overdue-row td { background-color: #fef2f2; }
+    .ml-2 { margin-left: 0.5rem; }
+    .capitalize { text-transform: capitalize; }
+    .actions-col { width: 140px; }
+    .actions-cell { display: flex; gap: 0.375rem; align-items: center; }
   `]
 })
 export class ScheduleComponent implements OnInit {
-  private http = inject(HttpClient);
-  private fb = inject(FormBuilder);
-
   records: MaintenanceRecord[] = [];
+  filteredRecords: MaintenanceRecord[] = [];
   vehicles: Vehicle[] = [];
-  loading = true;
-  error: string | null = null;
-  submitting = false;
-  showScheduleForm = false;
-  completingRecord: MaintenanceRecord | null = null;
-  toast: { message: string; type: 'success' | 'error' } | null = null;
+  form!: FormGroup;
+  showForm = false;
+  loading = false;
+  saving = false;
+  updatingId: string | null = null;
+  searchQuery = '';
+  statusFilter = '';
+  errorMessage = '';
+  successMessage = '';
 
-  scheduleForm: FormGroup = this.fb.group({
-    vehicleId: ['', Validators.required],
-    serviceType: ['', Validators.required],
-    scheduledDate: ['', Validators.required],
-    scheduledOdometer: ['', [Validators.required, Validators.min(0)]],
-    workshop: [''],
-    estimatedCost: ['', [Validators.required, Validators.min(0)]],
-    notes: ['']
-  });
-
-  completeForm: FormGroup = this.fb.group({
-    actualDate: ['', Validators.required],
-    actualCost: ['', [Validators.required, Validators.min(0)]],
-    technicianName: ['', Validators.required],
-    notes: ['']
-  });
-
-  get overdueRecords(): MaintenanceRecord[] {
-    return this.records.filter(r => r.status === 'overdue');
-  }
-  get dueSoonRecords(): MaintenanceRecord[] {
-    return this.records.filter(r => r.status === 'due-soon');
-  }
-  get upcomingRecords(): MaintenanceRecord[] {
-    return this.records.filter(r => r.status === 'scheduled');
-  }
-  get totalEstimatedCost(): number {
-    return this.records.reduce((sum, r) => sum + (r.estimatedCost || 0), 0);
-  }
-
-  private get authHeaders(): HttpHeaders {
-    const token = localStorage.getItem('fp_access_token');
-    return new HttpHeaders({ Authorization: `Bearer ${token}` });
-  }
+  constructor(
+    private fb: FormBuilder,
+    private maintenanceService: MaintenanceService,
+    private vehiclesService: VehiclesService
+  ) {}
 
   ngOnInit(): void {
-    this.loadMaintenance();
-    this.loadVehicles();
+    this.form = this.fb.group({
+      vehicle: ['', [Validators.required]],
+      type: ['oil_change', [Validators.required]],
+      scheduledDate: ['', [Validators.required]],
+      cost: [0, [Validators.min(0)]],
+      description: [''],
+      notes: ['']
+    });
+    this.loadData();
   }
 
-  loadMaintenance(): void {
+  loadData(): void {
     this.loading = true;
-    this.error = null;
-    this.http.get<ApiResponse<MaintenanceRecord[]>>(
-      'http://localhost:3000/api/maintenance?status=scheduled,overdue',
-      { headers: this.authHeaders }
-    ).subscribe({
-      next: (res) => {
-        if (res.success) {
-          this.records = res.data.sort((a, b) => new Date(a.scheduledDate).getTime() - new Date(b.scheduledDate).getTime());
-        } else {
-          this.error = res.message;
-        }
+    this.errorMessage = '';
+    const params: { status?: string; limit: number } = { limit: 200 };
+    if (this.statusFilter) params.status = this.statusFilter;
+
+    forkJoin({
+      maintenanceRes: this.maintenanceService.list(params),
+      vehiclesRes: this.vehiclesService.list({ limit: 200 })
+    }).subscribe({
+      next: ({ maintenanceRes, vehiclesRes }) => {
         this.loading = false;
+        this.records = maintenanceRes.data || [];
+        this.vehicles = vehiclesRes.data || [];
+        this.applyFilters();
       },
       error: (err) => {
-        this.error = err.error?.message || 'Failed to load maintenance schedule';
         this.loading = false;
+        this.errorMessage = err.friendlyMessage || err.error?.message || 'Failed to load maintenance data.';
       }
     });
   }
 
-  loadVehicles(): void {
-    this.http.get<ApiResponse<Vehicle[]>>('http://localhost:3000/api/vehicles', { headers: this.authHeaders }).subscribe({
-      next: (res) => { if (res.success) this.vehicles = res.data; }
-    });
+  applyFilters(): void {
+    let result = [...this.records];
+    if (this.searchQuery) {
+      const q = this.searchQuery.toLowerCase();
+      result = result.filter(r =>
+        this.vehicleLabel(r.vehicle).toLowerCase().includes(q) ||
+        r.type.toLowerCase().includes(q) ||
+        (r.description || '').toLowerCase().includes(q)
+      );
+    }
+    this.filteredRecords = result;
   }
 
-  toggleScheduleForm(): void {
-    this.showScheduleForm = !this.showScheduleForm;
-    if (!this.showScheduleForm) this.scheduleForm.reset();
+  toggleForm(): void {
+    this.showForm = !this.showForm;
+    this.errorMessage = '';
   }
 
-  submitSchedule(): void {
-    if (this.scheduleForm.invalid) return;
-    this.submitting = true;
-    this.http.post<ApiResponse<MaintenanceRecord>>(
-      'http://localhost:3000/api/maintenance',
-      this.scheduleForm.value,
-      { headers: this.authHeaders }
-    ).subscribe({
+  isFieldInvalid(field: string): boolean {
+    const control = this.form.get(field);
+    return !!(control && control.invalid && (control.dirty || control.touched));
+  }
+
+  onSubmit(): void {
+    if (this.form.invalid) {
+      this.form.markAllAsTouched();
+      return;
+    }
+    this.saving = true;
+    this.errorMessage = '';
+    this.successMessage = '';
+    const v = this.form.value;
+
+    this.maintenanceService.create({
+      vehicle: v.vehicle,
+      type: v.type,
+      scheduledDate: v.scheduledDate,
+      cost: Number(v.cost || 0),
+      description: String(v.description || '').trim(),
+      notes: String(v.notes || '').trim()
+    }).subscribe({
       next: (res) => {
-        this.submitting = false;
+        this.saving = false;
         if (res.success) {
-          this.showToast('Service scheduled successfully', 'success');
-          this.showScheduleForm = false;
-          this.scheduleForm.reset();
-          this.loadMaintenance();
+          this.showForm = false;
+          this.form.reset({ vehicle: '', type: 'oil_change', scheduledDate: '', cost: 0, description: '', notes: '' });
+          this.successMessage = 'Maintenance scheduled.';
+          this.loadData();
         } else {
-          this.showToast(res.message, 'error');
+          this.errorMessage = res.message || 'Failed to schedule maintenance.';
         }
       },
       error: (err) => {
-        this.submitting = false;
-        this.showToast(err.error?.message || 'Failed to schedule service', 'error');
+        this.saving = false;
+        this.errorMessage = err.friendlyMessage || err.error?.message || 'Failed to schedule maintenance.';
       }
     });
   }
 
-  openCompleteForm(record: MaintenanceRecord): void {
-    this.completingRecord = record;
-    this.completeForm.reset();
-    this.completeForm.patchValue({ actualDate: new Date().toISOString().split('T')[0] });
-  }
-
-  closeCompleteForm(): void {
-    this.completingRecord = null;
-    this.completeForm.reset();
-  }
-
-  submitComplete(): void {
-    if (this.completeForm.invalid || !this.completingRecord) return;
-    this.submitting = true;
-    this.http.put<ApiResponse<MaintenanceRecord>>(
-      `http://localhost:3000/api/maintenance/${this.completingRecord._id}/complete`,
-      this.completeForm.value,
-      { headers: this.authHeaders }
-    ).subscribe({
+  changeStatus(rec: MaintenanceRecord, status: MaintenanceStatus): void {
+    this.updatingId = rec._id;
+    this.errorMessage = '';
+    this.successMessage = '';
+    this.maintenanceService.updateStatus(rec._id, status).subscribe({
       next: (res) => {
-        this.submitting = false;
-        if (res.success) {
-          this.showToast('Service marked as complete', 'success');
-          this.closeCompleteForm();
-          this.loadMaintenance();
-        } else {
-          this.showToast(res.message, 'error');
+        this.updatingId = null;
+        if (res.success && res.data) {
+          const idx = this.records.findIndex(r => r._id === rec._id);
+          if (idx >= 0) this.records[idx] = res.data;
+          this.applyFilters();
+          this.successMessage = `Maintenance marked as ${this.formatText(status)}.`;
         }
       },
       error: (err) => {
-        this.submitting = false;
-        this.showToast(err.error?.message || 'Failed to complete service', 'error');
+        this.updatingId = null;
+        this.errorMessage = err.friendlyMessage || err.error?.message || 'Failed to update status.';
       }
     });
   }
 
-  formatServiceType(type: string): string {
-    return type.split('-').map(w => w.charAt(0).toUpperCase() + w.slice(1)).join(' ');
+  isOverdue(rec: MaintenanceRecord): boolean {
+    return rec.status !== 'completed' && !!rec.scheduledDate && new Date(rec.scheduledDate).getTime() < Date.now();
   }
 
-  private showToast(message: string, type: 'success' | 'error'): void {
-    this.toast = { message, type };
-    setTimeout(() => { this.toast = null; }, 4000);
+  vehicleLabel(vehicle: MaintenanceVehicleRef | string): string {
+    if (!vehicle) return '—';
+    if (typeof vehicle === 'string') return vehicle;
+    const reg = vehicle.registrationNumber || vehicle.plateNumber || '';
+    return `${reg} · ${vehicle.make} ${vehicle.model}`.trim();
+  }
+
+  formatText(val: string): string {
+    return (val || '').replace(/_/g, ' ');
+  }
+
+  statusBadgeClass(status: string): string {
+    switch (status) {
+      case 'scheduled': return 'badge-primary';
+      case 'in_progress': return 'badge-warning';
+      case 'completed': return 'badge-success';
+      default: return 'badge-gray';
+    }
   }
 }
