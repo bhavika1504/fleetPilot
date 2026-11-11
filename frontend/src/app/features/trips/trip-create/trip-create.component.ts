@@ -201,6 +201,20 @@ export class TripCreateComponent implements OnInit {
             distanceKm: t.distanceKm ?? 0,
             notes: t.notes || ''
           });
+        } else if (!this.tripId) {
+          const qp = this.route.snapshot.queryParamMap;
+          const origin = qp.get('origin') || '';
+          const destination = qp.get('destination') || '';
+          const vehicle = qp.get('vehicle') || '';
+          const distanceKm = qp.get('distanceKm');
+          if (origin || destination || vehicle || distanceKm) {
+            this.tripForm.patchValue({
+              origin,
+              destination,
+              vehicle: this.availableVehicles.some(v => v._id === vehicle) ? vehicle : '',
+              distanceKm: distanceKm ? Number(distanceKm) : 0
+            });
+          }
         }
       },
       error: (err) => {

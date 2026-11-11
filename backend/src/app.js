@@ -19,7 +19,7 @@ function createApp() {
     ['auth', './modules/auth/auth.routes'], ['vehicles', './modules/vehicles/vehicle.routes'], ['drivers', './modules/drivers/driver.routes'],
     ['trips', './modules/trips/trip.routes'], ['tracking', './modules/tracking/tracking.routes'], ['routes', './modules/routes-optimization/route.routes'],
     ['maintenance', './modules/maintenance/maintenance.routes'], ['fuel-expense', './modules/fuel-expense/fuel.routes'], ['expenses', './modules/fuel-expense/expense.routes'],
-    ['analytics', './modules/analytics/analytics.routes'], ['notifications', './modules/notifications/notification.routes']
+    ['analytics', './modules/analytics/analytics.routes'], ['dashboard', './modules/analytics/dashboard.routes'], ['notifications', './modules/notifications/notification.routes']
   ];
   for (const [path, routerPath] of modules) {
     try {
