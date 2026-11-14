@@ -1,8 +1,9 @@
-import { Component, EventEmitter, Output } from '@angular/core';
+import { Component, EventEmitter, OnInit, Output } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { RouterModule } from '@angular/router';
 import { Observable } from 'rxjs';
 import { AuthService } from '../../core/services/auth.service';
+import { NotificationsService } from '../../core/services/notifications.service';
 import { User } from '../../core/models/user.model';
 
 @Component({
@@ -27,11 +28,12 @@ import { User } from '../../core/models/user.model';
       </div>
 
       <div class="navbar-right">
-        <a routerLink="/notifications" class="btn btn-icon btn-ghost" title="Notifications">
+        <a routerLink="/notifications" class="btn btn-icon btn-ghost bell-link" title="Notifications">
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
             <path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"></path>
             <path d="M13.73 21a2 2 0 0 1-3.46 0"></path>
           </svg>
+          <span class="bell-badge" *ngIf="(unreadCount$ | async) as count">{{ count > 9 ? '9+' : count }}</span>
         </a>
 
         <div class="user-info" *ngIf="currentUser$ | async as user">
@@ -105,6 +107,28 @@ import { User } from '../../core/models/user.model';
       gap: var(--space-3);
     }
 
+    .bell-link {
+      position: relative;
+    }
+
+    .bell-badge {
+      position: absolute;
+      top: 0;
+      right: 0;
+      min-width: 16px;
+      height: 16px;
+      padding: 0 4px;
+      border-radius: var(--radius-full);
+      background: var(--color-danger);
+      color: var(--color-white);
+      font-size: 10px;
+      font-weight: var(--font-weight-bold);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      line-height: 1;
+    }
+
     .user-info {
       display: flex;
       align-items: center;
@@ -138,12 +162,21 @@ import { User } from '../../core/models/user.model';
     }
   `]
 })
-export class NavbarComponent {
+export class NavbarComponent implements OnInit {
   @Output() toggleSidebar = new EventEmitter<void>();
   currentUser$: Observable<User | null>;
+  unreadCount$: Observable<number>;
 
-  constructor(private authService: AuthService) {
+  constructor(
+    private authService: AuthService,
+    private notificationsService: NotificationsService
+  ) {
     this.currentUser$ = this.authService.currentUser$;
+    this.unreadCount$ = this.notificationsService.unreadCount$;
+  }
+
+  ngOnInit(): void {
+    this.notificationsService.ensureLoaded();
   }
 
   getInitials(name: string): string {

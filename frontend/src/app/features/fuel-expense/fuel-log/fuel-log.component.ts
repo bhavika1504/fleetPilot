@@ -1,363 +1,594 @@
-declare const Chart: any;
-
-import {
-  Component, OnInit, AfterViewInit, OnDestroy, ViewChild, ElementRef
-} from '@angular/core';
+import { Component, OnInit } from '@angular/core';
 import { CommonModule } from '@angular/common';
-import { HttpClient } from '@angular/common/http';
-import { FormsModule } from '@angular/forms';
-import { Router, RouterModule } from '@angular/router';
-import { Subject, takeUntil } from 'rxjs';
-
-interface FuelEntry {
-  id: string;
-  date: string;
-  vehicle: { id: string; plate: string; make: string; model: string };
-  driver: { id: string; name: string };
-  litres: number;
-  costPerLitre: number;
-  totalCost: number;
-  odometer: number;
-  stationName: string;
-  receiptNumber: string;
-}
-
-interface FuelSummary {
-  totalLitres: number;
-  totalSpend: number;
-  avgCostPerLitre: number;
-  totalVehiclesFuelled: number;
-}
-
-interface ApiResponse<T> {
-  success: boolean;
-  data: T;
-  message: string;
-}
-
-interface PagedData<T> {
-  items: T[];
-  total: number;
-  page: number;
-  pageSize: number;
-}
+import { FormsModule, ReactiveFormsModule, FormBuilder, FormGroup, Validators } from '@angular/forms';
+import { forkJoin } from 'rxjs';
+import {
+  Expense,
+  FuelExpenseService,
+  FuelExpenseVehicleRef,
+  FuelLog
+} from '../../../core/services/fuel-expense.service';
+import { VehiclesService, Vehicle } from '../../../core/services/vehicles.service';
 
 @Component({
   selector: 'app-fuel-log',
   standalone: true,
-  imports: [CommonModule, FormsModule, RouterModule],
+  imports: [CommonModule, FormsModule, ReactiveFormsModule],
   template: `
-    <div class="fuel-log-page">
-      <!-- Header -->
+    <div class="page-container">
       <div class="page-header">
-        <div class="page-header-left">
-          <h1>Fuel Log</h1>
-          <p class="page-subtitle">Track and manage all fuel entries across your fleet</p>
+        <div>
+          <h1 class="page-title">Fuel & Expenses</h1>
+          <p class="page-subtitle">Track fuel fill-ups, fleet mileage, and operating expenses</p>
         </div>
-        <button class="btn btn-primary" (click)="logFuel()">
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
-          Log Fuel
+        <button type="button" class="btn btn-primary" (click)="openAddForm()">
+          + {{ activeTab === 'fuel' ? 'Add Fuel Log' : 'Add Expense' }}
         </button>
       </div>
 
       <!-- Summary Cards -->
-      <div class="summary-grid">
-        <div class="card summary-card">
-          <div class="summary-icon fuel-icon">⛽</div>
-          <div class="summary-info">
-            <span class="summary-value">{{ summary.totalLitres | number:'1.0-0' }}L</span>
-            <span class="summary-label">Total Fuel</span>
-          </div>
+      <div class="grid grid-cols-3 mb-6">
+        <div class="stat-card">
+          <div class="stat-label">Total Fuel Cost</div>
+          <div class="stat-value text-accent">₹{{ totalFuelCost | number:'1.0-2' }}</div>
         </div>
-        <div class="card summary-card">
-          <div class="summary-icon spend-icon">₹</div>
-          <div class="summary-info">
-            <span class="summary-value">₹{{ summary.totalSpend | number:'1.0-0' }}</span>
-            <span class="summary-label">Total Spend</span>
-          </div>
+        <div class="stat-card">
+          <div class="stat-label">Total Other Expenses</div>
+          <div class="stat-value text-warning">₹{{ totalOtherExpenses | number:'1.0-2' }}</div>
         </div>
-        <div class="card summary-card">
-          <div class="summary-icon avg-icon">📊</div>
-          <div class="summary-info">
-            <span class="summary-value">₹{{ summary.avgCostPerLitre | number:'1.2-2' }}</span>
-            <span class="summary-label">Avg Cost/Litre</span>
-          </div>
+        <div class="stat-card">
+          <div class="stat-label">Average Mileage</div>
+          <div class="stat-value text-success">{{ averageMileage | number:'1.1-2' }} km/l</div>
         </div>
-        <div class="card summary-card">
-          <div class="summary-icon vehicles-icon">🚗</div>
-          <div class="summary-info">
-            <span class="summary-value">{{ summary.totalVehiclesFuelled }}</span>
-            <span class="summary-label">Vehicles Fuelled</span>
-          </div>
-        </div>
+      </div>
+
+      <!-- Tabs -->
+      <div class="tabs mb-4">
+        <button type="button" class="tab-btn" [class.active]="activeTab === 'fuel'" (click)="switchTab('fuel')">
+          Fuel Logs ({{ filteredFuelLogs.length }})
+        </button>
+        <button type="button" class="tab-btn" [class.active]="activeTab === 'expenses'" (click)="switchTab('expenses')">
+          Other Expenses ({{ filteredExpenses.length }})
+        </button>
       </div>
 
       <!-- Filters -->
-      <div class="card filters-card">
-        <div class="filters-row">
+      <div class="card mb-6">
+        <div class="card-body filters-row">
           <div class="form-group">
-            <label>From Date</label>
-            <input type="date" class="form-control" [(ngModel)]="filters.dateFrom" (change)="applyFilters()">
-          </div>
-          <div class="form-group">
-            <label>To Date</label>
-            <input type="date" class="form-control" [(ngModel)]="filters.dateTo" (change)="applyFilters()">
-          </div>
-          <div class="form-group">
-            <label>Vehicle</label>
-            <select class="form-control" [(ngModel)]="filters.vehicleId" (change)="applyFilters()">
+            <label for="filterVehicle">Vehicle</label>
+            <select id="filterVehicle" class="form-control" [(ngModel)]="filterVehicle" (ngModelChange)="applyFilters()">
               <option value="">All Vehicles</option>
-              <option *ngFor="let v of vehicles" [value]="v.id">{{ v.plate }}</option>
+              <option *ngFor="let v of vehicles" [value]="v._id">
+                {{ v.registrationNumber || v.plateNumber }} — {{ v.make }} {{ v.model }}
+              </option>
             </select>
           </div>
           <div class="form-group">
-            <label>Driver</label>
-            <select class="form-control" [(ngModel)]="filters.driverId" (change)="applyFilters()">
-              <option value="">All Drivers</option>
-              <option *ngFor="let d of drivers" [value]="d.id">{{ d.name }}</option>
-            </select>
+            <label for="filterFrom">From Date</label>
+            <input id="filterFrom" type="date" class="form-control" [(ngModel)]="filterFrom" (ngModelChange)="applyFilters()" />
           </div>
-          <button class="btn btn-secondary" (click)="clearFilters()">Clear</button>
+          <div class="form-group">
+            <label for="filterTo">To Date</label>
+            <input id="filterTo" type="date" class="form-control" [(ngModel)]="filterTo" (ngModelChange)="applyFilters()" />
+          </div>
+          <div class="flex gap-2 items-end">
+            <button type="button" class="btn btn-secondary" (click)="clearFilters()">Clear</button>
+            <button type="button" class="btn btn-secondary" (click)="loadAll()" [disabled]="loading">Refresh</button>
+          </div>
         </div>
       </div>
 
-      <!-- Chart -->
-      <div class="card chart-card">
-        <h3 class="chart-title">Monthly Fuel Spend</h3>
-        <canvas #monthlyChart height="80"></canvas>
+      <div class="alert alert-danger" *ngIf="errorMessage">{{ errorMessage }}</div>
+      <div class="alert alert-success" *ngIf="successMessage">{{ successMessage }}</div>
+
+      <!-- Fuel Log Form -->
+      <div class="card mb-6" *ngIf="showFuelForm">
+        <div class="card-header">
+          <h3>{{ editingFuelId ? 'Edit Fuel Log' : 'Add Fuel Log' }}</h3>
+        </div>
+        <form [formGroup]="fuelForm" (ngSubmit)="saveFuelLog()" novalidate>
+          <div class="card-body">
+            <div class="grid grid-cols-3">
+              <div class="form-group">
+                <label>Vehicle *</label>
+                <select class="form-control" formControlName="vehicle" [class.is-invalid]="isInvalid(fuelForm, 'vehicle')">
+                  <option value="">Select vehicle</option>
+                  <option *ngFor="let v of vehicles" [value]="v._id">
+                    {{ v.registrationNumber || v.plateNumber }} — {{ v.make }} {{ v.model }}
+                  </option>
+                </select>
+                <div class="form-error" *ngIf="isInvalid(fuelForm, 'vehicle')">Vehicle is required.</div>
+              </div>
+              <div class="form-group">
+                <label>Date *</label>
+                <input type="date" class="form-control" formControlName="date" [class.is-invalid]="isInvalid(fuelForm, 'date')" />
+                <div class="form-error" *ngIf="isInvalid(fuelForm, 'date')">Date is required.</div>
+              </div>
+              <div class="form-group">
+                <label>Odometer (km) *</label>
+                <input type="number" min="0" class="form-control" formControlName="odometer" [class.is-invalid]="isInvalid(fuelForm, 'odometer')" />
+              </div>
+              <div class="form-group">
+                <label>Liters *</label>
+                <input type="number" min="0.1" step="0.01" class="form-control" formControlName="liters" [class.is-invalid]="isInvalid(fuelForm, 'liters')" />
+              </div>
+              <div class="form-group">
+                <label>Price / Liter *</label>
+                <input type="number" min="0" step="0.01" class="form-control" formControlName="pricePerLiter" [class.is-invalid]="isInvalid(fuelForm, 'pricePerLiter')" />
+              </div>
+              <div class="form-group">
+                <label>Calculated Total</label>
+                <input type="text" class="form-control" [value]="'₹' + (calculatedFuelTotal | number:'1.2-2')" disabled />
+              </div>
+            </div>
+            <div class="form-group">
+              <label>Notes</label>
+              <input type="text" class="form-control" formControlName="notes" placeholder="Station name, receipt, remarks..." />
+            </div>
+          </div>
+          <div class="card-footer flex justify-end gap-3">
+            <button type="button" class="btn btn-secondary" (click)="closeForms()">Cancel</button>
+            <button type="submit" class="btn btn-primary" [disabled]="saving">
+              {{ saving ? 'Saving...' : (editingFuelId ? 'Update Fuel Log' : 'Save Fuel Log') }}
+            </button>
+          </div>
+        </form>
       </div>
 
-      <!-- Table -->
-      <div class="card table-card">
-        <div class="table-header">
-          <span class="table-count">{{ total }} entries</span>
+      <!-- Expense Form -->
+      <div class="card mb-6" *ngIf="showExpenseForm">
+        <div class="card-header">
+          <h3>{{ editingExpenseId ? 'Edit Expense' : 'Add Expense' }}</h3>
         </div>
-        <div class="table-responsive">
+        <form [formGroup]="expenseForm" (ngSubmit)="saveExpense()" novalidate>
+          <div class="card-body">
+            <div class="grid grid-cols-4">
+              <div class="form-group">
+                <label>Vehicle *</label>
+                <select class="form-control" formControlName="vehicle" [class.is-invalid]="isInvalid(expenseForm, 'vehicle')">
+                  <option value="">Select vehicle</option>
+                  <option *ngFor="let v of vehicles" [value]="v._id">
+                    {{ v.registrationNumber || v.plateNumber }} — {{ v.make }} {{ v.model }}
+                  </option>
+                </select>
+                <div class="form-error" *ngIf="isInvalid(expenseForm, 'vehicle')">Vehicle is required.</div>
+              </div>
+              <div class="form-group">
+                <label>Category *</label>
+                <select class="form-control" formControlName="category">
+                  <option value="toll">Toll</option>
+                  <option value="parking">Parking</option>
+                  <option value="repair">Repair</option>
+                  <option value="insurance">Insurance</option>
+                  <option value="other">Other</option>
+                </select>
+              </div>
+              <div class="form-group">
+                <label>Amount *</label>
+                <input type="number" min="0" step="0.01" class="form-control" formControlName="amount" [class.is-invalid]="isInvalid(expenseForm, 'amount')" />
+              </div>
+              <div class="form-group">
+                <label>Date *</label>
+                <input type="date" class="form-control" formControlName="date" [class.is-invalid]="isInvalid(expenseForm, 'date')" />
+              </div>
+            </div>
+            <div class="form-group">
+              <label>Notes</label>
+              <input type="text" class="form-control" formControlName="notes" placeholder="Receipt details or description..." />
+            </div>
+          </div>
+          <div class="card-footer flex justify-end gap-3">
+            <button type="button" class="btn btn-secondary" (click)="closeForms()">Cancel</button>
+            <button type="submit" class="btn btn-primary" [disabled]="saving">
+              {{ saving ? 'Saving...' : (editingExpenseId ? 'Update Expense' : 'Save Expense') }}
+            </button>
+          </div>
+        </form>
+      </div>
+
+      <!-- Loading -->
+      <div class="loading-container" *ngIf="loading">
+        <div class="spinner spinner-lg"></div>
+        <p>Loading fuel & expense records...</p>
+      </div>
+
+      <!-- Fuel Logs Table -->
+      <div class="card" *ngIf="!loading && activeTab === 'fuel'">
+        <div class="empty-state" *ngIf="filteredFuelLogs.length === 0">
+          <h3>No fuel logs</h3>
+          <p>Add a fuel log to track consumption and mileage.</p>
+        </div>
+        <div class="table-wrapper" *ngIf="filteredFuelLogs.length > 0">
           <table class="table">
             <thead>
               <tr>
                 <th>Date</th>
                 <th>Vehicle</th>
-                <th>Driver</th>
-                <th>Litres</th>
-                <th>Cost/Litre</th>
-                <th>Total Cost</th>
+                <th>Liters</th>
+                <th>Price / L</th>
+                <th>Total</th>
                 <th>Odometer</th>
-                <th>Station</th>
-                <th>Receipt</th>
+                <th>Notes</th>
+                <th>Actions</th>
               </tr>
             </thead>
             <tbody>
-              <tr *ngIf="loading">
-                <td colspan="9" class="text-center">
-                  <div class="spinner"></div>
+              <tr *ngFor="let log of filteredFuelLogs">
+                <td>{{ log.date | date:'mediumDate' }}</td>
+                <td class="font-semibold">{{ vehicleLabel(log.vehicle) }}</td>
+                <td>{{ log.liters | number:'1.1-2' }} L</td>
+                <td>₹{{ log.pricePerLiter | number:'1.2-2' }}</td>
+                <td class="font-semibold">₹{{ log.totalCost | number:'1.2-2' }}</td>
+                <td>{{ log.odometer | number:'1.0-0' }} km</td>
+                <td>{{ log.notes || '—' }}</td>
+                <td class="flex gap-2">
+                  <button type="button" class="btn btn-secondary btn-sm" (click)="editFuelLog(log)">Edit</button>
+                  <button type="button" class="btn btn-danger btn-sm" (click)="removeFuelLog(log._id)">Delete</button>
                 </td>
-              </tr>
-              <tr *ngIf="!loading && entries.length === 0">
-                <td colspan="9" class="text-center empty-state">No fuel entries found</td>
-              </tr>
-              <tr *ngFor="let entry of entries">
-                <td>{{ entry.date | date:'dd MMM yyyy' }}</td>
-                <td>
-                  <span class="vehicle-plate">{{ entry.vehicle.plate }}</span>
-                  <small>{{ entry.vehicle.make }} {{ entry.vehicle.model }}</small>
-                </td>
-                <td>{{ entry.driver.name }}</td>
-                <td>{{ entry.litres | number:'1.1-1' }}L</td>
-                <td>₹{{ entry.costPerLitre | number:'1.2-2' }}</td>
-                <td class="font-semibold">₹{{ entry.totalCost | number:'1.0-0' }}</td>
-                <td>{{ entry.odometer | number:'1.0-0' }} km</td>
-                <td>{{ entry.stationName || '-' }}</td>
-                <td>{{ entry.receiptNumber || '-' }}</td>
               </tr>
             </tbody>
           </table>
         </div>
+      </div>
 
-        <!-- Pagination -->
-        <div class="pagination" *ngIf="total > pageSize">
-          <button class="btn btn-secondary page-btn" [disabled]="page === 1" (click)="changePage(page - 1)">←</button>
-          <span class="page-info">Page {{ page }} of {{ totalPages }}</span>
-          <button class="btn btn-secondary page-btn" [disabled]="page === totalPages" (click)="changePage(page + 1)">→</button>
+      <!-- Other Expenses Table -->
+      <div class="card" *ngIf="!loading && activeTab === 'expenses'">
+        <div class="empty-state" *ngIf="filteredExpenses.length === 0">
+          <h3>No other expenses</h3>
+          <p>Record toll, parking, repair, insurance, or other fleet expenses.</p>
+        </div>
+        <div class="table-wrapper" *ngIf="filteredExpenses.length > 0">
+          <table class="table">
+            <thead>
+              <tr>
+                <th>Date</th>
+                <th>Vehicle</th>
+                <th>Category</th>
+                <th>Amount</th>
+                <th>Notes</th>
+                <th>Actions</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr *ngFor="let exp of filteredExpenses">
+                <td>{{ exp.date | date:'mediumDate' }}</td>
+                <td class="font-semibold">{{ vehicleLabel(exp.vehicle) }}</td>
+                <td><span class="badge badge-primary capitalize">{{ exp.category }}</span></td>
+                <td class="font-semibold">₹{{ exp.amount | number:'1.2-2' }}</td>
+                <td>{{ exp.notes || '—' }}</td>
+                <td class="flex gap-2">
+                  <button type="button" class="btn btn-secondary btn-sm" (click)="editExpense(exp)">Edit</button>
+                  <button type="button" class="btn btn-danger btn-sm" (click)="removeExpense(exp._id)">Delete</button>
+                </td>
+              </tr>
+            </tbody>
+          </table>
         </div>
       </div>
     </div>
   `,
   styles: [`
-    .fuel-log-page { padding: 24px; max-width: 1400px; margin: 0 auto; }
-    .page-header { display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 24px; }
-    .page-header h1 { font-size: 28px; font-weight: 700; color: #1a2744; margin: 0; }
-    .page-subtitle { color: #64748b; margin: 4px 0 0; font-size: 14px; }
-    .summary-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 16px; margin-bottom: 24px; }
-    .summary-card { display: flex; align-items: center; gap: 16px; padding: 20px; }
-    .summary-icon { font-size: 32px; width: 56px; height: 56px; display: flex; align-items: center; justify-content: center; border-radius: 12px; background: #f0f9ff; }
-    .summary-value { font-size: 24px; font-weight: 700; color: #1a2744; display: block; }
-    .summary-label { font-size: 13px; color: #64748b; display: block; margin-top: 2px; }
-    .filters-card { margin-bottom: 24px; }
-    .filters-row { display: flex; gap: 16px; align-items: flex-end; flex-wrap: wrap; }
-    .filters-row .form-group { flex: 1; min-width: 140px; margin: 0; }
-    .chart-card { margin-bottom: 24px; padding: 24px; }
-    .chart-title { font-size: 16px; font-weight: 600; color: #1a2744; margin: 0 0 16px; }
-    .table-card { }
-    .table-header { display: flex; justify-content: space-between; align-items: center; padding: 16px 20px; border-bottom: 1px solid #e2e8f0; }
-    .table-count { font-size: 14px; color: #64748b; }
-    .table-responsive { overflow-x: auto; }
-    .vehicle-plate { display: block; font-weight: 600; color: #1a2744; }
-    .vehicle-plate + small { color: #64748b; font-size: 12px; }
-    .font-semibold { font-weight: 600; }
-    .text-center { text-align: center; padding: 32px !important; }
-    .empty-state { color: #94a3b8; }
-    .pagination { display: flex; align-items: center; justify-content: center; gap: 16px; padding: 16px; }
-    .page-info { font-size: 14px; color: #64748b; }
-    .page-btn { padding: 6px 14px; }
-    @media (max-width: 768px) {
-      .summary-grid { grid-template-columns: repeat(2, 1fr); }
-      .filters-row { flex-direction: column; }
+    .page-container { padding: 1.5rem; max-width: 1400px; margin: 0 auto; }
+    .tabs { display: flex; gap: 0.5rem; }
+    .tab-btn {
+      padding: 0.5rem 1.25rem; border-radius: var(--radius-full);
+      border: 1px solid var(--color-gray-300); background: var(--color-white);
+      color: var(--color-gray-600); font-size: var(--font-size-sm); font-weight: var(--font-weight-medium);
     }
+    .tab-btn.active { background: var(--color-primary); color: var(--color-white); border-color: var(--color-primary); }
+    .filters-row {
+      display: grid; grid-template-columns: 2fr 1fr 1fr auto; gap: var(--space-4); align-items: end;
+    }
+    .filters-row .form-group { margin-bottom: 0; }
+    @media (max-width: 900px) { .filters-row { grid-template-columns: 1fr; } }
+    .loading-container {
+      display: flex; flex-direction: column; align-items: center; padding: 4rem;
+      gap: 1rem; color: var(--color-gray-500);
+    }
+    .capitalize { text-transform: capitalize; }
   `]
 })
-export class FuelLogComponent implements OnInit, AfterViewInit, OnDestroy {
-  @ViewChild('monthlyChart') monthlyChartRef!: ElementRef<HTMLCanvasElement>;
+export class FuelLogComponent implements OnInit {
+  activeTab: 'fuel' | 'expenses' = 'fuel';
+  vehicles: Vehicle[] = [];
+  fuelLogs: FuelLog[] = [];
+  expenses: Expense[] = [];
+  filteredFuelLogs: FuelLog[] = [];
+  filteredExpenses: Expense[] = [];
 
-  entries: FuelEntry[] = [];
-  vehicles: { id: string; plate: string }[] = [];
-  drivers: { id: string; name: string }[] = [];
-  summary: FuelSummary = { totalLitres: 0, totalSpend: 0, avgCostPerLitre: 0, totalVehiclesFuelled: 0 };
+  filterVehicle = '';
+  filterFrom = '';
+  filterTo = '';
+
+  showFuelForm = false;
+  showExpenseForm = false;
+  editingFuelId: string | null = null;
+  editingExpenseId: string | null = null;
+
+  fuelForm!: FormGroup;
+  expenseForm!: FormGroup;
+
   loading = false;
-  total = 0;
-  page = 1;
-  pageSize = 20;
-  private chart: any = null;
-  private destroy$ = new Subject<void>();
+  saving = false;
+  errorMessage = '';
+  successMessage = '';
 
-  filters = {
-    dateFrom: '',
-    dateTo: '',
-    vehicleId: '',
-    driverId: ''
-  };
-
-  constructor(private http: HttpClient, private router: Router) {}
-
-  get totalPages(): number { return Math.ceil(this.total / this.pageSize); }
+  constructor(
+    private fb: FormBuilder,
+    private fuelExpenseService: FuelExpenseService,
+    private vehiclesService: VehiclesService
+  ) {}
 
   ngOnInit(): void {
-    this.loadVehicles();
-    this.loadDrivers();
-    this.loadEntries();
+    const today = new Date().toISOString().slice(0, 10);
+    this.fuelForm = this.fb.group({
+      vehicle: ['', Validators.required],
+      date: [today, Validators.required],
+      liters: [0, [Validators.required, Validators.min(0.1)]],
+      pricePerLiter: [0, [Validators.required, Validators.min(0)]],
+      odometer: [0, [Validators.required, Validators.min(0)]],
+      notes: ['']
+    });
+    this.expenseForm = this.fb.group({
+      vehicle: ['', Validators.required],
+      category: ['toll', Validators.required],
+      amount: [0, [Validators.required, Validators.min(0)]],
+      date: [today, Validators.required],
+      notes: ['']
+    });
+    this.loadAll();
   }
 
-  ngAfterViewInit(): void {
-    this.loadChartData();
+  get calculatedFuelTotal(): number {
+    const liters = Number(this.fuelForm.get('liters')?.value) || 0;
+    const price = Number(this.fuelForm.get('pricePerLiter')?.value) || 0;
+    return liters * price;
   }
 
-  ngOnDestroy(): void {
-    this.destroy$.next();
-    this.destroy$.complete();
-    if (this.chart) this.chart.destroy();
+  get totalFuelCost(): number {
+    return this.filteredFuelLogs.reduce((sum, l) => sum + (Number(l.totalCost) || 0), 0);
   }
 
-  loadVehicles(): void {
-    this.http.get<ApiResponse<{ id: string; plate: string }[]>>('http://localhost:3000/api/vehicles?limit=200')
-      .pipe(takeUntil(this.destroy$))
-      .subscribe({ next: res => { if (res.success) this.vehicles = res.data; } });
+  get totalOtherExpenses(): number {
+    return this.filteredExpenses.reduce((sum, e) => sum + (Number(e.amount) || 0), 0);
   }
 
-  loadDrivers(): void {
-    this.http.get<ApiResponse<{ id: string; name: string }[]>>('http://localhost:3000/api/drivers?limit=200')
-      .pipe(takeUntil(this.destroy$))
-      .subscribe({ next: res => { if (res.success) this.drivers = res.data; } });
+  get averageMileage(): number {
+    const byVehicle = new Map<string, FuelLog[]>();
+    for (const log of this.filteredFuelLogs) {
+      const vid = this.vehicleId(log.vehicle);
+      if (!vid) continue;
+      if (!byVehicle.has(vid)) byVehicle.set(vid, []);
+      byVehicle.get(vid)!.push(log);
+    }
+    let totalKm = 0;
+    let totalLiters = 0;
+    for (const logs of byVehicle.values()) {
+      if (logs.length < 2) continue;
+      const sorted = [...logs].sort((a, b) => (Number(a.odometer) || 0) - (Number(b.odometer) || 0));
+      const dist = (Number(sorted[sorted.length - 1].odometer) || 0) - (Number(sorted[0].odometer) || 0);
+      const liters = sorted.slice(1).reduce((s, l) => s + (Number(l.liters) || 0), 0);
+      if (dist > 0 && liters > 0) {
+        totalKm += dist;
+        totalLiters += liters;
+      }
+    }
+    return totalLiters > 0 ? totalKm / totalLiters : 0;
   }
 
-  loadEntries(): void {
+  loadAll(): void {
     this.loading = true;
-    const params = this.buildParams();
-    this.http.get<ApiResponse<PagedData<FuelEntry>>>(`http://localhost:3000/api/fuel-expense?type=fuel&${params}`)
-      .pipe(takeUntil(this.destroy$))
-      .subscribe({
-        next: res => {
-          if (res.success) {
-            this.entries = res.data.items;
-            this.total = res.data.total;
-          }
-          this.loading = false;
-        },
-        error: () => { this.loading = false; }
-      });
-    this.loadSummary(params);
-  }
-
-  loadSummary(params: string): void {
-    this.http.get<ApiResponse<FuelSummary>>(`http://localhost:3000/api/fuel-expense/summary?type=fuel&${params}`)
-      .pipe(takeUntil(this.destroy$))
-      .subscribe({ next: res => { if (res.success) this.summary = res.data; } });
-  }
-
-  loadChartData(): void {
-    this.http.get<ApiResponse<{ month: string; total: number }[]>>('http://localhost:3000/api/fuel-expense/monthly?type=fuel')
-      .pipe(takeUntil(this.destroy$))
-      .subscribe({
-        next: res => {
-          if (res.success) this.renderChart(res.data);
-        },
-        error: () => {
-          // Render with mock data for demonstration
-          this.renderChart([
-            { month: 'Jun', total: 42000 }, { month: 'Jul', total: 51000 },
-            { month: 'Aug', total: 38000 }, { month: 'Sep', total: 65000 },
-            { month: 'Oct', total: 58000 }, { month: 'Nov', total: 71000 }
-          ]);
-        }
-      });
-  }
-
-  renderChart(data: { month: string; total: number }[]): void {
-    if (typeof Chart === 'undefined') return;
-    const ctx = this.monthlyChartRef.nativeElement.getContext('2d');
-    if (!ctx) return;
-    if (this.chart) this.chart.destroy();
-    this.chart = new Chart(ctx, {
-      type: 'bar',
-      data: {
-        labels: data.map(d => d.month),
-        datasets: [{
-          label: 'Fuel Spend (₹)',
-          data: data.map(d => d.total),
-          backgroundColor: 'rgba(14, 165, 233, 0.7)',
-          borderColor: '#0ea5e9',
-          borderWidth: 1,
-          borderRadius: 4
-        }]
+    this.errorMessage = '';
+    forkJoin({
+      vehiclesRes: this.vehiclesService.list({ limit: 200 }),
+      fuelRes: this.fuelExpenseService.listFuelLogs({ limit: 200 }),
+      expRes: this.fuelExpenseService.listExpenses({ limit: 200 })
+    }).subscribe({
+      next: ({ vehiclesRes, fuelRes, expRes }) => {
+        this.loading = false;
+        this.vehicles = vehiclesRes.data || [];
+        this.fuelLogs = fuelRes.data || [];
+        this.expenses = expRes.data || [];
+        this.applyFilters();
       },
-      options: {
-        responsive: true,
-        plugins: { legend: { display: false } },
-        scales: {
-          y: {
-            beginAtZero: true,
-            ticks: { callback: (v: number) => `₹${(v / 1000).toFixed(0)}k` }
-          }
-        }
+      error: (err) => {
+        this.loading = false;
+        this.errorMessage = err.friendlyMessage || err.error?.message || 'Failed to load fuel and expense data.';
       }
     });
   }
 
-  buildParams(): string {
-    const p = new URLSearchParams();
-    p.set('page', String(this.page));
-    p.set('pageSize', String(this.pageSize));
-    if (this.filters.dateFrom) p.set('dateFrom', this.filters.dateFrom);
-    if (this.filters.dateTo) p.set('dateTo', this.filters.dateTo);
-    if (this.filters.vehicleId) p.set('vehicleId', this.filters.vehicleId);
-    if (this.filters.driverId) p.set('driverId', this.filters.driverId);
-    return p.toString();
+  applyFilters(): void {
+    const match = (item: { vehicle: any; date: string }) => {
+      if (this.filterVehicle && this.vehicleId(item.vehicle) !== this.filterVehicle) return false;
+      const ts = new Date(item.date).getTime();
+      if (this.filterFrom && ts < new Date(this.filterFrom).getTime()) return false;
+      if (this.filterTo) {
+        const end = new Date(this.filterTo);
+        end.setHours(23, 59, 59, 999);
+        if (ts > end.getTime()) return false;
+      }
+      return true;
+    };
+    const byNewest = (a: { date: string }, b: { date: string }) =>
+      new Date(b.date).getTime() - new Date(a.date).getTime();
+
+    this.filteredFuelLogs = this.fuelLogs.filter(match).sort(byNewest);
+    this.filteredExpenses = this.expenses.filter(match).sort(byNewest);
   }
 
-  applyFilters(): void { this.page = 1; this.loadEntries(); }
   clearFilters(): void {
-    this.filters = { dateFrom: '', dateTo: '', vehicleId: '', driverId: '' };
+    this.filterVehicle = '';
+    this.filterFrom = '';
+    this.filterTo = '';
     this.applyFilters();
   }
-  changePage(p: number): void { this.page = p; this.loadEntries(); }
-  logFuel(): void { this.router.navigate(['/fuel-expense/expenses/new'], { queryParams: { type: 'fuel' } }); }
+
+  switchTab(tab: 'fuel' | 'expenses'): void {
+    this.activeTab = tab;
+    this.closeForms();
+  }
+
+  openAddForm(): void {
+    this.errorMessage = '';
+    this.successMessage = '';
+    const today = new Date().toISOString().slice(0, 10);
+    if (this.activeTab === 'fuel') {
+      this.editingFuelId = null;
+      this.fuelForm.reset({ vehicle: '', date: today, liters: 0, pricePerLiter: 0, odometer: 0, notes: '' });
+      this.showFuelForm = true;
+      this.showExpenseForm = false;
+    } else {
+      this.editingExpenseId = null;
+      this.expenseForm.reset({ vehicle: '', category: 'toll', amount: 0, date: today, notes: '' });
+      this.showExpenseForm = true;
+      this.showFuelForm = false;
+    }
+  }
+
+  closeForms(): void {
+    this.showFuelForm = false;
+    this.showExpenseForm = false;
+    this.editingFuelId = null;
+    this.editingExpenseId = null;
+  }
+
+  isInvalid(group: FormGroup, field: string): boolean {
+    const c = group.get(field);
+    return !!(c && c.invalid && (c.dirty || c.touched));
+  }
+
+  saveFuelLog(): void {
+    if (this.fuelForm.invalid) {
+      this.fuelForm.markAllAsTouched();
+      return;
+    }
+    this.saving = true;
+    this.errorMessage = '';
+    const v = this.fuelForm.value;
+    const payload = {
+      vehicle: v.vehicle,
+      date: v.date,
+      liters: Number(v.liters),
+      pricePerLiter: Number(v.pricePerLiter),
+      totalCost: Number((Number(v.liters) * Number(v.pricePerLiter)).toFixed(2)),
+      odometer: Number(v.odometer || 0),
+      notes: String(v.notes || '').trim()
+    };
+
+    const req$ = this.editingFuelId
+      ? this.fuelExpenseService.updateFuelLog(this.editingFuelId, payload)
+      : this.fuelExpenseService.createFuelLog(payload);
+
+    req$.subscribe({
+      next: () => {
+        this.saving = false;
+        this.closeForms();
+        this.successMessage = 'Fuel log saved.';
+        this.loadAll();
+      },
+      error: (err) => {
+        this.saving = false;
+        this.errorMessage = err.friendlyMessage || err.error?.message || 'Failed to save fuel log.';
+      }
+    });
+  }
+
+  editFuelLog(log: FuelLog): void {
+    this.editingFuelId = log._id;
+    this.fuelForm.patchValue({
+      vehicle: this.vehicleId(log.vehicle),
+      date: log.date ? new Date(log.date).toISOString().slice(0, 10) : '',
+      liters: log.liters,
+      pricePerLiter: log.pricePerLiter,
+      odometer: log.odometer,
+      notes: log.notes || ''
+    });
+    this.showFuelForm = true;
+    this.showExpenseForm = false;
+  }
+
+  removeFuelLog(id: string): void {
+    this.fuelExpenseService.deleteFuelLog(id).subscribe({
+      next: () => {
+        this.fuelLogs = this.fuelLogs.filter(l => l._id !== id);
+        this.applyFilters();
+      },
+      error: (err) => {
+        this.errorMessage = err.friendlyMessage || err.error?.message || 'Failed to delete fuel log.';
+      }
+    });
+  }
+
+  saveExpense(): void {
+    if (this.expenseForm.invalid) {
+      this.expenseForm.markAllAsTouched();
+      return;
+    }
+    this.saving = true;
+    this.errorMessage = '';
+    const v = this.expenseForm.value;
+    const payload = {
+      vehicle: v.vehicle,
+      category: v.category,
+      amount: Number(v.amount),
+      date: v.date,
+      notes: String(v.notes || '').trim()
+    };
+
+    const req$ = this.editingExpenseId
+      ? this.fuelExpenseService.updateExpense(this.editingExpenseId, payload)
+      : this.fuelExpenseService.createExpense(payload);
+
+    req$.subscribe({
+      next: () => {
+        this.saving = false;
+        this.closeForms();
+        this.successMessage = 'Expense saved.';
+        this.loadAll();
+      },
+      error: (err) => {
+        this.saving = false;
+        this.errorMessage = err.friendlyMessage || err.error?.message || 'Failed to save expense.';
+      }
+    });
+  }
+
+  editExpense(exp: Expense): void {
+    this.editingExpenseId = exp._id;
+    this.expenseForm.patchValue({
+      vehicle: this.vehicleId(exp.vehicle),
+      category: exp.category,
+      amount: exp.amount,
+      date: exp.date ? new Date(exp.date).toISOString().slice(0, 10) : '',
+      notes: exp.notes || ''
+    });
+    this.showExpenseForm = true;
+    this.showFuelForm = false;
+  }
+
+  removeExpense(id: string): void {
+    this.fuelExpenseService.deleteExpense(id).subscribe({
+      next: () => {
+        this.expenses = this.expenses.filter(e => e._id !== id);
+        this.applyFilters();
+      },
+      error: (err) => {
+        this.errorMessage = err.friendlyMessage || err.error?.message || 'Failed to delete expense.';
+      }
+    });
+  }
+
+  vehicleId(vehicle: FuelExpenseVehicleRef | string): string {
+    if (!vehicle) return '';
+    return typeof vehicle === 'string' ? vehicle : vehicle._id;
+  }
+
+  vehicleLabel(vehicle: FuelExpenseVehicleRef | string): string {
+    if (!vehicle) return '—';
+    if (typeof vehicle === 'string') return vehicle;
+    const reg = vehicle.registrationNumber || vehicle.plateNumber || '';
+    return `${reg} · ${vehicle.make} ${vehicle.model}`.trim();
+  }
 }
