@@ -1,12 +1,15 @@
 import { Component, EventEmitter, Input, Output } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { RouterModule } from '@angular/router';
+import { AuthService } from '../../core/services/auth.service';
+import { UserRole } from '../../core/models/user.model';
 
 interface NavItem {
   label: string;
   route: string;
   short: string;
   exact?: boolean;
+  roles?: UserRole[];
 }
 
 @Component({
@@ -24,7 +27,7 @@ interface NavItem {
       </div>
 
       <nav class="sidebar-nav" aria-label="Primary navigation">
-        <a *ngFor="let item of navItems"
+        <a *ngFor="let item of visibleNavItems"
            [routerLink]="item.route"
            routerLinkActive="active"
            [routerLinkActiveOptions]="{ exact: !!item.exact }"
@@ -178,6 +181,12 @@ export class SidebarComponent {
     { label: 'Route Planner', route: '/route-planner', short: 'RP' },
     { label: 'Analytics', route: '/analytics', short: 'AN' },
     { label: 'Notifications', route: '/notifications', short: 'NT' },
-    { label: 'Admin', route: '/admin', short: 'AD' }
+    { label: 'Admin', route: '/admin', short: 'AD', roles: ['admin'] }
   ];
+
+  constructor(private authService: AuthService) {}
+
+  get visibleNavItems(): NavItem[] {
+    return this.navItems.filter(item => !item.roles || this.authService.hasRole(item.roles));
+  }
 }
