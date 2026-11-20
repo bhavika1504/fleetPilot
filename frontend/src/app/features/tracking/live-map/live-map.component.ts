@@ -9,9 +9,9 @@ import {
 import { CommonModule } from '@angular/common';
 import { HttpClient } from '@angular/common/http';
 import { Router } from '@angular/router';
-
-declare const L: any;
-declare const io: any;
+import * as L from 'leaflet';
+import { io, Socket } from 'socket.io-client';
+import { environment } from '../../../../environments/environment';
 
 interface VehicleLocation {
   vehicleId: string;
@@ -19,8 +19,9 @@ interface VehicleLocation {
   lng: number;
   speed: number;
   heading: number;
-  status: 'active' | 'idle' | 'offline' | 'maintenance';
+  status: 'active' | 'moving' | 'idle' | 'stopped' | 'offline' | 'maintenance';
   plate?: string;
+  plateNumber?: string;
   lastUpdated?: string;
 }
 
@@ -49,7 +50,7 @@ interface VehicleLocation {
         <div class="panel-header">
           <h3>Live Vehicles</h3>
           <span class="badge" [class]="'badge-' + (socketConnected ? 'success' : 'danger')">
-            {{ socketConnected ? 'Live' : 'Disconnected' }}
+            {{ socketConnected ? 'CONNECTED' : 'DISCONNECTED' }}
           </span>
         </div>
         <div class="vehicle-list">
@@ -61,7 +62,7 @@ interface VehicleLocation {
           >
             <div class="vehicle-icon">🚛</div>
             <div class="vehicle-info">
-              <div class="vehicle-plate">{{ v.plate || v.vehicleId }}</div>
+              <div class="vehicle-plate">{{ v.plate || v.plateNumber || v.vehicleId }}</div>
               <div class="vehicle-meta">
                 <span class="badge" [ngClass]="statusClass(v.status)">{{ v.status }}</span>
                 <span class="speed">{{ v.speed | number:'1.0-0' }} km/h</span>
@@ -163,7 +164,7 @@ interface VehicleLocation {
 export class LiveMapComponent implements OnInit, AfterViewInit, OnDestroy {
   private map: any;
   private markers: Map<string, any> = new Map();
-  private socket: any;
+  private socket?: Socket;
   private tileLayer: any;
   private satLayer: any;
 
@@ -210,7 +211,7 @@ export class LiveMapComponent implements OnInit, AfterViewInit, OnDestroy {
   }
 
   private loadVehicles(): void {
-    this.http.get<{ success: boolean; data: VehicleLocation[] }>('http://localhost:3000/api/tracking/vehicles')
+    this.http.get<{ success: boolean; data: VehicleLocation[] }>(`${environment.apiUrl}/api/tracking/vehicles`)
       .subscribe({
         next: (res) => {
           if (res.success && res.data) {
@@ -224,8 +225,9 @@ export class LiveMapComponent implements OnInit, AfterViewInit, OnDestroy {
 
   private connectSocket(): void {
     try {
-      this.socket = io('http://localhost:3000', {
-        auth: { token: localStorage.getItem('fp_access_token') }
+      this.socket = io(environment.socketUrl, {
+        auth: { token: localStorage.getItem('fp_access_token') },
+        transports: ['websocket', 'polling']
       });
 
       this.socket.on('connect', () => {
@@ -238,17 +240,25 @@ export class LiveMapComponent implements OnInit, AfterViewInit, OnDestroy {
         this.cdr.markForCheck();
       });
 
-      this.socket.on('vehicle:location', (data: VehicleLocation) => {
-        this.updateMarker(data);
+      this.socket.on('connect_error', () => {
+        this.socketConnected = false;
         this.cdr.markForCheck();
       });
+
+      const handleUpdate = (data: VehicleLocation) => {
+        this.updateMarker(data);
+        this.cdr.markForCheck();
+      };
+
+      this.socket.on('location:broadcast', handleUpdate);
+      this.socket.on('vehicle:location', handleUpdate);
     } catch (e) {
       console.warn('Socket.IO not available:', e);
     }
   }
 
   private updateMarker(v: VehicleLocation): void {
-    v.lastUpdated = new Date().toISOString();
+    v.lastUpdated = v.lastUpdated || new Date().toISOString();
 
     const idx = this.vehicleList.findIndex(x => x.vehicleId === v.vehicleId);
     if (idx >= 0) {
@@ -280,7 +290,7 @@ export class LiveMapComponent implements OnInit, AfterViewInit, OnDestroy {
   private buildPopup(v: VehicleLocation): string {
     return `
       <div style="min-width:160px;font-family:Inter,sans-serif">
-        <strong style="font-size:14px">🚛 ${v.plate || v.vehicleId}</strong><br/>
+        <strong style="font-size:14px">🚛 ${v.plate || v.plateNumber || v.vehicleId}</strong><br/>
         <table style="width:100%;margin-top:8px;font-size:12px">
           <tr><td style="color:#64748b">Speed:</td><td><strong>${v.speed} km/h</strong></td></tr>
           <tr><td style="color:#64748b">Status:</td><td><strong>${v.status}</strong></td></tr>
@@ -319,9 +329,9 @@ export class LiveMapComponent implements OnInit, AfterViewInit, OnDestroy {
 
   statusClass(status: string): Record<string, boolean> {
     return {
-      'badge-active': status === 'active',
+      'badge-active': status === 'active' || status === 'moving',
       'badge-idle': status === 'idle',
-      'badge-offline': status === 'offline',
+      'badge-offline': status === 'offline' || status === 'stopped',
       'badge-maintenance': status === 'maintenance'
     };
   }

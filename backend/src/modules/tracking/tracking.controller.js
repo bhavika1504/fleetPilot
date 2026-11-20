@@ -3,8 +3,11 @@ const Geofence = require('./geofence.model');
 const { sendSuccess } = require('../../utils/apiResponse');
 const asyncHandler = fn => (req, res, next) => Promise.resolve(fn(req, res, next)).catch(next);
 async function listLocations(req, res) {
-  const rows = await Location.find().populate('vehicle', 'plateNumber make model').lean();
-  const data = rows.map(x => ({ vehicleId: String(x.vehicle?._id || x.vehicle), plateNumber: x.vehicle?.plateNumber, lat: x.latitude, lng: x.longitude, speed: x.speed, heading: x.heading, status: x.status, lastUpdated: x.recordedAt }));
+  const rows = await Location.find().populate('vehicle', 'registrationNumber plateNumber make model').lean();
+  const data = rows.map(x => {
+    const plate = x.vehicle?.registrationNumber || x.vehicle?.plateNumber;
+    return { vehicleId: String(x.vehicle?._id || x.vehicle), plate, plateNumber: plate, lat: x.latitude, lng: x.longitude, speed: x.speed, heading: x.heading, status: x.status, lastUpdated: x.recordedAt };
+  });
   return sendSuccess(res, data);
 }
 async function updateLocation(req, res) {
