@@ -1,8 +1,8 @@
 const router = require('express').Router();
 const controller = require('./tracking.controller');
 const { requireAuth } = require('../../middleware/auth.middleware');
-router.get('/vehicles', controller.listLocations);
-router.get('/vehicles/status', controller.listLocations);
+router.get('/vehicles', requireAuth, controller.listLocations);
+router.get('/vehicles/status', requireAuth, controller.listLocations);
 router.post('/location', requireAuth, controller.updateLocation);
 router.get('/geofences', requireAuth, controller.listGeofences);
 router.post('/geofences', requireAuth, controller.createGeofence);

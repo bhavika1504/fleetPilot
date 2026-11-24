@@ -1,5 +1,6 @@
 const router = require('express').Router();
 const { requireAuth } = require('../../middleware/auth.middleware');
+const { requireRole } = require('../../middleware/role.middleware');
 const controller = require('./maintenance.controller');
 
 const asyncHandler = fn => (req, res, next) => Promise.resolve(fn(req, res, next)).catch(next);
@@ -7,11 +8,11 @@ const asyncHandler = fn => (req, res, next) => Promise.resolve(fn(req, res, next
 router.use(requireAuth);
 router.get('/upcoming', asyncHandler(controller.upcoming));
 router.get('/', asyncHandler(controller.list));
-router.post('/', asyncHandler(controller.create));
 router.get('/:id', asyncHandler(controller.get));
-router.put('/:id', asyncHandler(controller.update));
-router.patch('/:id', asyncHandler(controller.update));
-router.patch('/:id/status', asyncHandler(controller.updateStatus));
-router.delete('/:id', asyncHandler(controller.remove));
+router.post('/', requireRole('admin', 'manager'), asyncHandler(controller.create));
+router.put('/:id', requireRole('admin', 'manager'), asyncHandler(controller.update));
+router.patch('/:id', requireRole('admin', 'manager'), asyncHandler(controller.update));
+router.patch('/:id/status', requireRole('admin', 'manager'), asyncHandler(controller.updateStatus));
+router.delete('/:id', requireRole('admin', 'manager'), asyncHandler(controller.remove));
 
 module.exports = router;
