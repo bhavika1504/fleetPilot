@@ -14,7 +14,7 @@ async function start() {
   const server = http.createServer(app);
   const io = new Server(server, {
     cors: {
-      origin: env.clientOrigin || 'http://localhost:4200',
+      origin: env.clientOrigins,
       methods: ['GET', 'POST'],
       credentials: true
     }

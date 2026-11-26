@@ -1,3 +1,4 @@
+import { environment } from '../../../../environments/environment';
 import {
   Component, OnInit, OnDestroy
 } from '@angular/core';
@@ -169,7 +170,7 @@ interface PagedData<T> {
       <div class="modal-overlay" *ngIf="deleteTarget" (click)="deleteTarget = null">
         <div class="modal" (click)="$event.stopPropagation()">
           <h3>Delete Expense</h3>
-          <p>Are you sure you want to delete this ₹{{ deleteTarget?.amount | number:'1.0-0' }} {{ deleteTarget?.type }} expense? This action cannot be undone.</p>
+          <p>Are you sure you want to delete this ₹{{ deleteTarget.amount | number:'1.0-0' }} {{ deleteTarget.type }} expense? This action cannot be undone.</p>
           <div class="modal-actions">
             <button class="btn btn-secondary" (click)="deleteTarget = null">Cancel</button>
             <button class="btn btn-danger" (click)="confirmDelete()" [disabled]="deleting">
@@ -256,7 +257,7 @@ export class ExpenseListComponent implements OnInit, OnDestroy {
   ngOnDestroy(): void { this.destroy$.next(); this.destroy$.complete(); }
 
   loadVehicles(): void {
-    this.http.get<ApiResponse<{ id: string; plate: string }[]>>('http://localhost:3000/api/vehicles?limit=200')
+    this.http.get<ApiResponse<{ id: string; plate: string }[]>>(`${environment.apiUrl}/api/vehicles?limit=200`)
       .pipe(takeUntil(this.destroy$))
       .subscribe({ next: res => { if (res.success) this.vehicles = res.data; } });
   }
@@ -264,7 +265,7 @@ export class ExpenseListComponent implements OnInit, OnDestroy {
   loadExpenses(): void {
     this.loading = true;
     const params = this.buildParams();
-    this.http.get<ApiResponse<PagedData<Expense>>>(`http://localhost:3000/api/fuel-expense?${params}`)
+    this.http.get<ApiResponse<PagedData<Expense>>>(`${environment.apiUrl}/api/fuel-expense?${params}`)
       .pipe(takeUntil(this.destroy$))
       .subscribe({
         next: res => {
@@ -279,7 +280,7 @@ export class ExpenseListComponent implements OnInit, OnDestroy {
     const now = new Date();
     const firstDay = new Date(now.getFullYear(), now.getMonth(), 1).toISOString().split('T')[0];
     this.http.get<ApiResponse<{ total: number; breakdown: { type: string; amount: number }[] }>>(
-      `http://localhost:3000/api/fuel-expense/summary?dateFrom=${firstDay}`
+      `${environment.apiUrl}/api/fuel-expense/summary?dateFrom=${firstDay}`
     ).pipe(takeUntil(this.destroy$))
       .subscribe({ next: res => { if (res.success) { this.monthlyTotal = res.data.total; this.typeBreakdown = res.data.breakdown; } } });
   }
@@ -311,7 +312,7 @@ export class ExpenseListComponent implements OnInit, OnDestroy {
   confirmDelete(): void {
     if (!this.deleteTarget) return;
     this.deleting = true;
-    this.http.delete<ApiResponse<void>>(`http://localhost:3000/api/fuel-expense/${this.deleteTarget.id}`)
+    this.http.delete<ApiResponse<void>>(`${environment.apiUrl}/api/fuel-expense/${this.deleteTarget.id}`)
       .pipe(takeUntil(this.destroy$))
       .subscribe({
         next: () => {
@@ -326,7 +327,7 @@ export class ExpenseListComponent implements OnInit, OnDestroy {
 
   exportCSV(): void {
     const params = this.buildParams();
-    const url = `http://localhost:3000/api/fuel-expense/export?${params}`;
+    const url = `${environment.apiUrl}/api/fuel-expense/export?${params}`;
     const a = document.createElement('a');
     a.href = url;
     a.download = `expenses-${new Date().toISOString().split('T')[0]}.csv`;

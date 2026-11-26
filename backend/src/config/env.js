@@ -7,6 +7,20 @@ function loadEnv() {
   if (process.env.NODE_ENV === 'production' && (!process.env.JWT_SECRET || process.env.JWT_SECRET.length < 32)) {
     throw new Error('JWT_SECRET must contain at least 32 characters in production');
   }
-  return { port, mongoUri: process.env.MONGO_URI || 'mongodb://127.0.0.1:27017/fleetpilot', jwtSecret: process.env.JWT_SECRET || 'development-only-change-me', clientOrigin: process.env.CLIENT_ORIGIN || 'http://localhost:4200', nodeEnv: process.env.NODE_ENV || 'development' };
+
+  const defaultOrigins = ['http://localhost:4200', 'https://fleet-pilot-weld.vercel.app'];
+  const configuredOrigins = [process.env.CLIENT_ORIGIN, process.env.CORS_ORIGINS]
+    .filter(Boolean)
+    .flatMap(value => value.split(','));
+  const clientOrigins = [...new Set([...defaultOrigins, ...configuredOrigins].map(origin => origin.trim()).filter(Boolean))];
+
+  return {
+    port,
+    mongoUri: process.env.MONGO_URI || 'mongodb://127.0.0.1:27017/fleetpilot',
+    jwtSecret: process.env.JWT_SECRET || 'development-only-change-me',
+    clientOrigins,
+    nodeEnv: process.env.NODE_ENV || 'development'
+  };
 }
+
 module.exports = { loadEnv };

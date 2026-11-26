@@ -1,3 +1,4 @@
+import { environment } from '../../../../environments/environment';
 import {
   Component,
   OnInit,
@@ -251,7 +252,7 @@ export class VehicleStatusComponent implements OnInit, OnDestroy {
   loadVehicles(): void {
     this.loading = true;
     this.countdown = 30;
-    this.http.get<{ success: boolean; data: VehicleStatus[] }>('http://localhost:3000/api/tracking/vehicles/status')
+    this.http.get<{ success: boolean; data: VehicleStatus[] }>(`${environment.apiUrl}/api/tracking/vehicles/status`)
       .subscribe({
         next: (res) => {
           this.loading = false;

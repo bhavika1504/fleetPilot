@@ -1,3 +1,4 @@
+import { environment } from '../../../../environments/environment';
 import {
   Component,
   OnInit,
@@ -270,7 +271,7 @@ export class GeofenceComponent implements OnInit, AfterViewInit, OnDestroy {
 
   private loadGeofences(): void {
     this.loading = true;
-    this.http.get<{ success: boolean; data: Geofence[] }>('http://localhost:3000/api/tracking/geofences')
+    this.http.get<{ success: boolean; data: Geofence[] }>(`${environment.apiUrl}/api/tracking/geofences`)
       .subscribe({
         next: (res) => {
           this.loading = false;
@@ -320,7 +321,7 @@ export class GeofenceComponent implements OnInit, AfterViewInit, OnDestroy {
     };
 
     this.http.post<{ success: boolean; data: Geofence; message: string }>(
-      'http://localhost:3000/api/tracking/geofences', payload
+      `${environment.apiUrl}/api/tracking/geofences`, payload
     ).subscribe({
       next: (res) => {
         this.saving = false;
@@ -345,7 +346,7 @@ export class GeofenceComponent implements OnInit, AfterViewInit, OnDestroy {
 
   toggleActive(gf: Geofence): void {
     this.http.patch<{ success: boolean; data: Geofence }>(
-      `http://localhost:3000/api/tracking/geofences/${gf.id}`,
+      `${environment.apiUrl}/api/tracking/geofences/${gf.id}`,
       { active: !gf.active }
     ).subscribe({
       next: (res) => {
@@ -366,7 +367,7 @@ export class GeofenceComponent implements OnInit, AfterViewInit, OnDestroy {
 
   deleteGeofence(id: string): void {
     if (!confirm('Delete this geofence?')) return;
-    this.http.delete<{ success: boolean }>(`http://localhost:3000/api/tracking/geofences/${id}`)
+    this.http.delete<{ success: boolean }>(`${environment.apiUrl}/api/tracking/geofences/${id}`)
       .subscribe({
         next: (res) => {
           if (res.success) {

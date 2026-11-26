@@ -22,3 +22,7 @@ The feature folder ownership is listed in the root README. Backend modules follo
 - The frontend expects API port 3000 and the API allows the Angular origin at port 4200 by default.
 
 For deployment, set a strong `JWT_SECRET`, `MONGO_URI`, `CLIENT_ORIGIN`, and `PORT` in the host environment. Serve Angular over HTTPS and configure the API CORS origin to that exact frontend origin. Do not commit `.env` or production credentials.
+
+## Production CORS
+
+The API allows the local Angular dev origin and https://fleet-pilot-weld.vercel.app by default. On Render, set CORS_ORIGINS to a comma-separated allowlist, for example https://fleet-pilot-weld.vercel.app,https://your-preview-domain.vercel.app. CLIENT_ORIGIN is also accepted for a single additional origin. The Angular production build points to https://fleetpilot-ma5e.onrender.com; update the Vercel domain and CORS allowlist together if the frontend project uses another domain.

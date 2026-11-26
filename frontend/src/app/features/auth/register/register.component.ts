@@ -1,3 +1,4 @@
+import { environment } from '../../../../environments/environment';
 import { Component, OnInit } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { ReactiveFormsModule, FormBuilder, FormGroup, Validators, AbstractControl, ValidationErrors } from '@angular/forms';
@@ -463,7 +464,7 @@ export class RegisterComponent implements OnInit {
     if (phone) payload.phone = phone;
 
     this.http.post<{ success: boolean; message: string; data: any }>(
-      'http://localhost:3000/api/auth/register', payload
+      `${environment.apiUrl}/api/auth/register`, payload
     ).subscribe({
       next: (res) => {
         this.loading = false;
