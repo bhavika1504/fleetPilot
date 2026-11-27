@@ -1,4 +1,5 @@
 const path = require('path');
+const jwt = require('jsonwebtoken');
 const { loadEnv } = require('../src/config/env');
 const { connectDatabase } = require('../src/config/db');
 const Vehicle = require('../src/modules/vehicles/vehicle.model');
@@ -32,7 +33,12 @@ async function run() {
   }
 
   const socketUrl = `http://localhost:${env.port}`;
-  const socket = ioClient(socketUrl, { transports: ['websocket', 'polling'] });
+  const token = jwt.sign(
+    { sub: 'simulator', role: 'admin', email: 'simulator@fleetpilot.local' },
+    env.jwtSecret,
+    { expiresIn: '2h' }
+  );
+  const socket = ioClient(socketUrl, { auth: { token }, transports: ['websocket', 'polling'] });
 
   const state = vehicles.map((v, idx) => ({
     vehicleId: String(v._id),

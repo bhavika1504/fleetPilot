@@ -1,4 +1,5 @@
 const http = require('http');
+const jwt = require('jsonwebtoken');
 const { Server } = require('socket.io');
 const { createApp } = require('./app');
 const { loadEnv } = require('./config/env');
@@ -20,6 +21,18 @@ async function start() {
     }
   });
   app.set('io', io);
+
+  io.use((socket, next) => {
+    const raw = socket.handshake.auth?.token || socket.handshake.headers?.authorization || '';
+    const token = String(raw).replace(/^Bearer\s+/i, '').trim();
+    if (!token) return next(new Error('Authentication required'));
+    try {
+      socket.user = jwt.verify(token, env.jwtSecret);
+      return next();
+    } catch {
+      return next(new Error('Invalid or expired token'));
+    }
+  });
 
   io.on('connection', socket => {
     socket.on('vehicle:subscribe', vehicleId => {
