@@ -89,6 +89,31 @@ ng serve
 
 ---
 
+## Run & Demo
+
+1. **Backend API (`http://localhost:3000`)**:
+   ```bash
+   cd backend && cp .env.example .env && npm install && npm run dev
+   ```
+   *(Ensure `PORT` in `backend/.env` matches `environment.ts` `apiUrl`, e.g. `3000`.)*
+2. **Frontend App (`http://localhost:4200`)**:
+   ```bash
+   cd frontend && npm install && npm start
+   ```
+3. **Live Tracking Simulator**:
+   ```bash
+   cd backend && npm run simulate
+   ```
+   *(Requires at least one vehicle in MongoDB; emits `location:update` every 3s around Mumbai.)*
+4. **Tests**:
+   ```bash
+   cd backend && npx jest tests/auth/auth.test.js tests/vehicles/vehicles.test.js tests/drivers/drivers.test.js tests/trips/trips.test.js tests/fuel-expense/fuel-expense.test.js tests/notifications/notifications.test.js
+   ```
+   *(Or `npm test` once all module test stubs are populated.)*
+5. **Demo Login / Admin**: Run `cd backend && npm run create-admin`, then sign in with `admin@fleetpilot.com` / `Admin@123` (or register `manager` / `driver` accounts at `/auth/register`).
+
+---
+
 ## Documentation
 
 | Doc | Description |
