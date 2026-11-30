@@ -8,7 +8,11 @@ function loadEnv() {
     throw new Error('JWT_SECRET must contain at least 32 characters in production');
   }
 
-  const defaultOrigins = ['http://localhost:4200', 'https://fleet-pilot-weld.vercel.app'];
+  const defaultOrigins = [
+    'http://localhost:4200',
+    'https://fleet-pilot-weld.vercel.app',
+    'https://fleet-pilot-one.vercel.app'
+  ];
   const configuredOrigins = [process.env.CLIENT_ORIGIN, process.env.CORS_ORIGINS]
     .filter(Boolean)
     .flatMap(value => value.split(','));
