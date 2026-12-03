@@ -3,6 +3,6 @@
   "buildCommand": "npm run build:prod",
   "outputDirectory": "dist/fleetpilot/browser",
   "rewrites": [
-    { "source": "/(.*)", "destination": "/index.html" }
+    { "source": "/((?!.*\\.).*)", "destination": "/index.html" }
   ]
 }
