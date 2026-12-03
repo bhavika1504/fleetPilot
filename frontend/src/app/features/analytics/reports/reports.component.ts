@@ -17,6 +17,30 @@ interface VehicleAnalyticsRow {
   maintenanceCost: number;
 }
 
+interface AiAnomaly {
+  severity: 'warning' | 'danger' | 'info';
+  title: string;
+  detail: string;
+}
+
+interface AiInsightsPayload {
+  mode: 'gemini' | 'statistical';
+  model?: string;
+  summary: string;
+  highlights: string[];
+  recommendations: string[];
+  answer?: string;
+  fallbackReason?: string;
+}
+
+interface AiAnalyticsResponse {
+  snapshot: {
+    scope: 'fleet' | 'driver';
+    anomalies: AiAnomaly[];
+  };
+  ai: AiInsightsPayload;
+}
+
 @Component({
   selector: 'app-reports',
   standalone: true,
@@ -29,7 +53,7 @@ interface VehicleAnalyticsRow {
           <p class="page-subtitle">Fleet distance, fuel, maintenance, and per-vehicle cost breakdown</p>
         </div>
         <div class="flex items-center gap-3">
-          <select class="filter-select" [(ngModel)]="rangeDays" (ngModelChange)="recompute()">
+          <select class="filter-select" [(ngModel)]="rangeDays" (ngModelChange)="onRangeChange()">
             <option [ngValue]="7">Last 7 days</option>
             <option [ngValue]="30">Last 30 days</option>
             <option [ngValue]="90">Last 90 days</option>
@@ -75,6 +99,78 @@ interface VehicleAnalyticsRow {
         <div class="card">
           <div class="card-header"><h3>Maintenance by Type</h3></div>
           <div class="card-body chart-body"><canvas #maintChart></canvas></div>
+        </div>
+      </div>
+
+      <!-- FleetPilot AI Insights & Q&A -->
+      <div class="card ai-card mb-6">
+        <div class="card-header ai-header">
+          <div class="flex items-center gap-3">
+            <h3>FleetPilot AI Insights</h3>
+            <span *ngIf="aiInsights" class="badge" [ngClass]="aiInsights.mode === 'gemini' ? 'badge-accent' : 'badge-primary'">
+              {{ aiInsights.mode === 'gemini' ? ('Gemini AI · ' + (aiInsights.model || 'Flash')) : 'Statistical Engine' }}
+            </span>
+          </div>
+          <button type="button" class="btn btn-primary btn-sm" (click)="loadAiInsights()" [disabled]="aiLoading">
+            {{ aiLoading ? 'Analyzing...' : 'Refresh AI Insights' }}
+          </button>
+        </div>
+
+        <div class="card-body">
+          <div class="alert alert-danger" *ngIf="aiError">{{ aiError }}</div>
+
+          <div class="flex items-center gap-3" *ngIf="aiLoading">
+            <div class="spinner"></div>
+            <span class="text-sm text-muted">Analyzing live fleet data...</span>
+          </div>
+
+          <ng-container *ngIf="!aiLoading && aiInsights">
+            <p class="ai-summary">{{ aiInsights.summary }}</p>
+
+            <div class="ai-columns">
+              <div class="ai-box">
+                <h4>Key Highlights</h4>
+                <ul>
+                  <li *ngFor="let item of aiInsights.highlights">{{ item }}</li>
+                </ul>
+              </div>
+              <div class="ai-box">
+                <h4>Recommendations</h4>
+                <ul>
+                  <li *ngFor="let rec of aiInsights.recommendations">{{ rec }}</li>
+                </ul>
+              </div>
+            </div>
+
+            <div class="anomalies-wrap" *ngIf="aiAnomalies.length > 0">
+              <h4>Detected Alerts &amp; Anomalies</h4>
+              <div class="anomaly-list">
+                <div *ngFor="let a of aiAnomalies" class="anomaly-item" [class.danger]="a.severity === 'danger'">
+                  <strong>{{ a.title }}:</strong> {{ a.detail }}
+                </div>
+              </div>
+            </div>
+          </ng-container>
+
+          <!-- Ask FleetPilot AI -->
+          <div class="ai-ask-section">
+            <div class="quick-prompts">
+              <button type="button" class="prompt-chip" *ngFor="let q of quickQuestions" (click)="askQuickQuestion(q)">
+                {{ q }}
+              </button>
+            </div>
+            <form class="ai-ask-form" (ngSubmit)="askAi()">
+              <input type="text" class="form-control" [(ngModel)]="aiQuestion" name="aiQuestion"
+                placeholder="Ask FleetPilot AI about your trips, fuel efficiency, maintenance, or costs..." />
+              <button type="submit" class="btn btn-primary" [disabled]="askingAi || !aiQuestion.trim()">
+                {{ askingAi ? 'Thinking...' : 'Ask AI' }}
+              </button>
+            </form>
+            <div class="ai-answer-box" *ngIf="aiAnswer">
+              <div class="ai-answer-label">FleetPilot AI Answer</div>
+              <p>{{ aiAnswer }}</p>
+            </div>
+          </div>
         </div>
       </div>
 
@@ -131,6 +227,25 @@ interface VehicleAnalyticsRow {
     }
     @media (max-width: 1024px) { .charts-grid { grid-template-columns: 1fr; } }
     .chart-body { position: relative; height: 260px; }
+    .ai-card { border: 1px solid rgba(14, 165, 233, 0.25); }
+    .ai-summary { font-size: 0.95rem; color: var(--color-gray-800); margin-bottom: 1rem; line-height: 1.5; }
+    .ai-columns { display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; margin-bottom: 1rem; }
+    @media (max-width: 768px) { .ai-columns { grid-template-columns: 1fr; } }
+    .ai-box { background: var(--color-gray-50); border: 1px solid var(--color-gray-200); border-radius: var(--radius-lg); padding: 1rem; }
+    .ai-box h4, .anomalies-wrap h4 { font-size: 0.85rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; color: var(--color-primary); margin: 0 0 0.5rem; }
+    .ai-box ul { margin: 0; padding-left: 1.1rem; display: flex; flex-direction: column; gap: 0.35rem; font-size: 0.875rem; color: var(--color-gray-700); }
+    .anomalies-wrap { margin-bottom: 1rem; }
+    .anomaly-list { display: flex; flex-direction: column; gap: 0.45rem; }
+    .anomaly-item { padding: 0.6rem 0.85rem; border-radius: var(--radius-md); background: #fffbeb; border: 1px solid #fde68a; color: #92400e; font-size: 0.85rem; }
+    .anomaly-item.danger { background: #fef2f2; border-color: #fecaca; color: #b91c1c; }
+    .ai-ask-section { border-top: 1px solid var(--color-gray-200); padding-top: 1rem; margin-top: 0.5rem; }
+    .quick-prompts { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-bottom: 0.75rem; }
+    .prompt-chip { background: var(--color-gray-100); border: 1px solid var(--color-gray-300); border-radius: 9999px; padding: 0.3rem 0.75rem; font-size: 0.78rem; color: var(--color-gray-700); cursor: pointer; }
+    .prompt-chip:hover { background: #e0f2fe; border-color: #0ea5e9; color: #0369a1; }
+    .ai-ask-form { display: flex; gap: 0.75rem; }
+    .ai-answer-box { margin-top: 0.85rem; padding: 0.9rem 1rem; border-radius: var(--radius-lg); background: #f0f9ff; border: 1px solid #bae6fd; }
+    .ai-answer-label { font-size: 0.75rem; font-weight: 700; text-transform: uppercase; color: #0369a1; margin-bottom: 0.3rem; }
+    .ai-answer-box p { margin: 0; font-size: 0.9rem; color: var(--color-gray-800); line-height: 1.5; }
   `]
 })
 export class ReportsComponent implements OnInit, AfterViewInit, OnDestroy {
@@ -154,6 +269,19 @@ export class ReportsComponent implements OnInit, AfterViewInit, OnDestroy {
   avgTripCost = 0;
   vehicleRows: VehicleAnalyticsRow[] = [];
 
+  aiInsights: AiInsightsPayload | null = null;
+  aiAnomalies: AiAnomaly[] = [];
+  aiLoading = false;
+  aiError = '';
+  aiQuestion = '';
+  aiAnswer = '';
+  askingAi = false;
+  readonly quickQuestions = [
+    'Which vehicle has the highest cost per km?',
+    'Summarize fuel efficiency and spend',
+    'What maintenance needs attention?'
+  ];
+
   private charts: Chart[] = [];
   private viewReady = false;
 
@@ -166,6 +294,52 @@ export class ReportsComponent implements OnInit, AfterViewInit, OnDestroy {
 
   ngOnInit(): void {
     this.loadData();
+    this.loadAiInsights();
+  }
+
+  onRangeChange(): void {
+    this.recompute();
+    this.loadAiInsights();
+  }
+
+  loadAiInsights(): void {
+    this.aiLoading = true;
+    this.aiError = '';
+    this.api.get<AiAnalyticsResponse>('/api/analytics/ai-insights', { days: this.rangeDays }).subscribe({
+      next: (res) => {
+        this.aiLoading = false;
+        this.aiInsights = res.data?.ai || null;
+        this.aiAnomalies = res.data?.snapshot?.anomalies || [];
+      },
+      error: (err) => {
+        this.aiLoading = false;
+        this.aiError = err.friendlyMessage || err.error?.message || 'Unable to generate AI insights right now.';
+      }
+    });
+  }
+
+  askQuickQuestion(q: string): void {
+    this.aiQuestion = q;
+    this.askAi();
+  }
+
+  askAi(): void {
+    const question = this.aiQuestion.trim();
+    if (!question || this.askingAi) return;
+    this.askingAi = true;
+    this.aiError = '';
+    this.api.post<AiAnalyticsResponse>('/api/analytics/ai-ask', { question, days: this.rangeDays }).subscribe({
+      next: (res) => {
+        this.askingAi = false;
+        this.aiAnswer = res.data?.ai?.answer || res.data?.ai?.summary || '';
+        if (res.data?.ai) this.aiInsights = res.data.ai;
+        if (res.data?.snapshot?.anomalies) this.aiAnomalies = res.data.snapshot.anomalies;
+      },
+      error: (err) => {
+        this.askingAi = false;
+        this.aiError = err.friendlyMessage || err.error?.message || 'Unable to answer your question right now.';
+      }
+    });
   }
 
   ngAfterViewInit(): void {

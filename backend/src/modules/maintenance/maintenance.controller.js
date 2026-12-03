@@ -1,6 +1,7 @@
 const Maintenance = require('./maintenance.model');
 const Vehicle = require('../vehicles/vehicle.model');
 const { sendSuccess } = require('../../utils/apiResponse');
+const { getDriverScope } = require('../../utils/driverScope');
 
 const VALID_STATUSES = ['scheduled', 'in_progress', 'completed'];
 
@@ -17,7 +18,12 @@ async function syncVehicleStatus(vehicleId, status) {
 }
 
 async function list(req, res) {
+  const scope = await getDriverScope(req.user);
+  if (scope.isDriver && scope.vehicleIds.length === 0) {
+    return sendSuccess(res, [], 'Maintenance records loaded');
+  }
   const query = {};
+  if (scope.isDriver) query.vehicle = { $in: scope.vehicleIds };
   if (req.query.status) query.status = req.query.status;
   const search = String(req.query.search || '').trim();
   if (search) {
@@ -33,14 +39,18 @@ async function list(req, res) {
 }
 
 async function upcoming(req, res) {
+  const scope = await getDriverScope(req.user);
+  if (scope.isDriver && scope.vehicleIds.length === 0) {
+    return sendSuccess(res, [], 'Upcoming maintenance loaded');
+  }
   const now = new Date();
   const nextWeek = new Date(now.getTime() + 7 * 24 * 60 * 60 * 1000);
-  const rows = await populateMaintenance(
-    Maintenance.find({
-      status: 'scheduled',
-      scheduledDate: { $gte: now, $lte: nextWeek }
-    })
-  )
+  const query = {
+    status: 'scheduled',
+    scheduledDate: { $gte: now, $lte: nextWeek }
+  };
+  if (scope.isDriver) query.vehicle = { $in: scope.vehicleIds };
+  const rows = await populateMaintenance(Maintenance.find(query))
     .sort({ scheduledDate: 1 })
     .lean();
   return sendSuccess(res, rows, 'Upcoming maintenance loaded');
@@ -64,8 +74,12 @@ async function create(req, res) {
 }
 
 async function get(req, res) {
+  const scope = await getDriverScope(req.user);
   const record = await populateMaintenance(Maintenance.findById(req.params.id));
   if (!record) throw Object.assign(new Error('Maintenance record not found'), { status: 404 });
+  if (scope.isDriver && !scope.vehicleIds.includes(String(record.vehicle?._id || record.vehicle))) {
+    throw Object.assign(new Error('Access denied: drivers can only view maintenance for their own vehicle'), { status: 403 });
+  }
   return sendSuccess(res, record);
 }
 

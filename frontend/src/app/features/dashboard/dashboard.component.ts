@@ -32,7 +32,9 @@ interface DashboardSummary {
           <h1 class="page-title">
             Welcome back<span *ngIf="currentUser$ | async as user">, {{ user.name }}</span>
           </h1>
-          <p class="page-subtitle">Live overview of your FleetPilot operations</p>
+          <p class="page-subtitle">
+            {{ isDriver ? 'Your assigned vehicle, trips, and maintenance overview' : 'Live overview of your FleetPilot operations' }}
+          </p>
         </div>
         <button type="button" class="btn btn-secondary" (click)="loadSummary()" [disabled]="loading">
           Refresh
@@ -44,19 +46,19 @@ interface DashboardSummary {
       <!-- Stat Cards -->
       <div class="stats-grid mb-6">
         <div class="stat-card">
-          <div class="stat-label">Total Vehicles</div>
+          <div class="stat-label">{{ isDriver ? 'My Vehicles' : 'Total Vehicles' }}</div>
           <div class="stat-value">{{ summary?.vehicles?.total ?? 0 }}</div>
         </div>
         <div class="stat-card">
-          <div class="stat-label">Available Vehicles</div>
+          <div class="stat-label">{{ isDriver ? 'Available Vehicle' : 'Available Vehicles' }}</div>
           <div class="stat-value text-success">{{ summary?.vehicles?.available ?? 0 }}</div>
         </div>
         <div class="stat-card">
-          <div class="stat-label">Drivers On Duty</div>
+          <div class="stat-label">{{ isDriver ? 'On Duty Status' : 'Drivers On Duty' }}</div>
           <div class="stat-value text-accent">{{ summary?.drivers?.on_duty ?? 0 }}</div>
         </div>
         <div class="stat-card">
-          <div class="stat-label">Active Trips</div>
+          <div class="stat-label">{{ isDriver ? 'My Active Trips' : 'Active Trips' }}</div>
           <div class="stat-value text-warning">{{ summary?.trips?.in_progress ?? 0 }}</div>
         </div>
         <div class="stat-card">
@@ -154,12 +156,27 @@ export class DashboardComponent implements OnInit {
   loading = false;
   errorMessage = '';
 
-  readonly quickLinks: QuickLink[] = [
+  readonly adminQuickLinks: QuickLink[] = [
     { title: 'Vehicles', description: 'View fleet vehicles, statuses, and plates.', route: '/vehicles', badge: 'Fleet' },
     { title: 'Drivers', description: 'Manage driver profiles, licenses, and vehicle assignments.', route: '/drivers', badge: 'Roster' },
     { title: 'Tracking', description: 'Monitor live vehicle positions, status, and geofences.', route: '/tracking', badge: 'Live' },
     { title: 'Maintenance', description: 'Schedule vehicle servicing and review maintenance tasks.', route: '/maintenance', badge: 'Service' }
   ];
+
+  readonly driverQuickLinks: QuickLink[] = [
+    { title: 'My Vehicle', description: 'View your registered vehicle, plate, and status.', route: '/vehicles', badge: 'Vehicle' },
+    { title: 'My Profile', description: 'View your driver profile and license expiry.', route: '/drivers', badge: 'Profile' },
+    { title: 'My Trips', description: 'Check your scheduled trips and update trip progress.', route: '/trips', badge: 'Trips' },
+    { title: 'Fuel & Expenses', description: 'Log fuel fill-ups and expenses for your vehicle.', route: '/fuel-expense', badge: 'Expenses' }
+  ];
+
+  get isDriver(): boolean {
+    return this.authService.hasRole('driver');
+  }
+
+  get quickLinks(): QuickLink[] {
+    return this.isDriver ? this.driverQuickLinks : this.adminQuickLinks;
+  }
 
   constructor(
     private authService: AuthService,

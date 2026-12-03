@@ -3,18 +3,35 @@ const Maintenance = require('../maintenance/maintenance.model');
 const Driver = require('../drivers/driver.model');
 const Trip = require('../trips/trip.model');
 const { sendSuccess } = require('../../utils/apiResponse');
+const { getDriverScope } = require('../../utils/driverScope');
 
-async function syncAutoAlerts(userId) {
+async function syncAutoAlerts(reqUser) {
+  const userId = reqUser.sub;
+  const scope = await getDriverScope(reqUser);
   const now = Date.now();
   const sevenDaysAhead = new Date(now + 7 * 24 * 60 * 60 * 1000);
   const thirtyDaysAhead = new Date(now + 30 * 24 * 60 * 60 * 1000);
 
+  const maintQuery = { status: { $in: ['scheduled', 'in_progress'] }, scheduledDate: { $lte: sevenDaysAhead } };
+  const driverQuery = { licenseExpiry: { $lte: thirtyDaysAhead } };
+  const tripQuery = { status: 'in_progress' };
+
+  if (scope.isDriver) {
+    maintQuery.vehicle = { $in: scope.vehicleIds };
+    driverQuery._id = scope.driverId || null;
+    tripQuery.driver = scope.driverId || null;
+  }
+
   const [maintRows, driverRows, tripRows] = await Promise.all([
-    Maintenance.find({ status: { $in: ['scheduled', 'in_progress'] }, scheduledDate: { $lte: sevenDaysAhead } })
-      .populate('vehicle', 'registrationNumber plateNumber')
-      .lean(),
-    Driver.find({ licenseExpiry: { $lte: thirtyDaysAhead } }).lean(),
-    Trip.find({ status: 'in_progress' }).lean()
+    scope.isDriver && scope.vehicleIds.length === 0
+      ? Promise.resolve([])
+      : Maintenance.find(maintQuery).populate('vehicle', 'registrationNumber plateNumber').lean(),
+    scope.isDriver && !scope.driverId
+      ? Promise.resolve([])
+      : Driver.find(driverQuery).lean(),
+    scope.isDriver && !scope.driverId
+      ? Promise.resolve([])
+      : Trip.find(tripQuery).lean()
   ]);
 
   const candidates = [];
@@ -97,7 +114,7 @@ async function syncAutoAlerts(userId) {
 }
 
 async function list(req, res) {
-  await syncAutoAlerts(req.user.sub);
+  await syncAutoAlerts(req.user);
   const rows = await Notification.find({ userId: req.user.sub, dismissed: false })
     .sort({ createdAt: -1 })
     .lean();

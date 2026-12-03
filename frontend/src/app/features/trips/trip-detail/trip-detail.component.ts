@@ -2,6 +2,7 @@ import { Component, OnInit } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { ActivatedRoute, RouterModule } from '@angular/router';
 import { TripsService, Trip, TripDriverRef, TripVehicleRef, TripStatus } from '../../../core/services/trips.service';
+import { AuthService } from '../../../core/services/auth.service';
 
 @Component({
   selector: 'app-trip-detail',
@@ -17,7 +18,7 @@ import { TripsService, Trip, TripDriverRef, TripVehicleRef, TripStatus } from '.
         </div>
         <div class="flex gap-3">
           <a routerLink="/trips" class="btn btn-secondary">Back to Trips</a>
-          <a *ngIf="trip && trip.status === 'scheduled'" [routerLink]="['/trips', trip._id, 'edit']" class="btn btn-secondary">Edit</a>
+          <a *ngIf="trip && trip.status === 'scheduled' && canManage" [routerLink]="['/trips', trip._id, 'edit']" class="btn btn-secondary">Edit</a>
         </div>
       </div>
 
@@ -125,8 +126,13 @@ export class TripDetailComponent implements OnInit {
 
   constructor(
     private route: ActivatedRoute,
-    private tripsService: TripsService
+    private tripsService: TripsService,
+    private authService: AuthService
   ) {}
+
+  get canManage(): boolean {
+    return this.authService.hasRole(['admin', 'manager']);
+  }
 
   ngOnInit(): void {
     const id = this.route.snapshot.paramMap.get('id');

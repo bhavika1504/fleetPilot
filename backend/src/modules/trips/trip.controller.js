@@ -2,6 +2,7 @@ const Trip = require('./trip.model');
 const Driver = require('../drivers/driver.model');
 const Vehicle = require('../vehicles/vehicle.model');
 const { sendSuccess } = require('../../utils/apiResponse');
+const { getDriverScope } = require('../../utils/driverScope');
 
 const VALID_STATUSES = ['scheduled', 'in_progress', 'completed', 'cancelled'];
 const FINISHED_STATUSES = new Set(['completed', 'cancelled']);
@@ -45,7 +46,13 @@ function populateTrip(query) {
 }
 
 async function list(req, res) {
+  const scope = await getDriverScope(req.user);
+  if (scope.isDriver && !scope.driverId) {
+    return sendSuccess(res, [], 'Trips loaded');
+  }
+
   const query = {};
+  if (scope.isDriver) query.driver = scope.driverId;
   if (req.query.status) query.status = req.query.status;
   const search = String(req.query.search || '').trim();
   if (search) {
@@ -81,14 +88,23 @@ async function create(req, res) {
 }
 
 async function get(req, res) {
+  const scope = await getDriverScope(req.user);
   const trip = await populateTrip(Trip.findById(req.params.id));
   if (!trip) throw Object.assign(new Error('Trip not found'), { status: 404 });
+  if (scope.isDriver && String(trip.driver?._id || trip.driver) !== String(scope.driverId || '')) {
+    throw Object.assign(new Error('Access denied: drivers can only view their own trips'), { status: 403 });
+  }
   return sendSuccess(res, trip);
 }
 
 async function update(req, res) {
   const trip = await Trip.findById(req.params.id);
   if (!trip) throw Object.assign(new Error('Trip not found'), { status: 404 });
+
+  const scope = await getDriverScope(req.user);
+  if (scope.isDriver && String(trip.driver) !== String(scope.driverId || '')) {
+    throw Object.assign(new Error('Access denied: drivers can only update their own trips'), { status: 403 });
+  }
 
   if (req.body.driver && String(req.body.driver) !== String(trip.driver)) {
     await assertAvailableDriver(req.body.driver);
@@ -116,6 +132,11 @@ async function updateStatus(req, res) {
 
   const trip = await Trip.findById(req.params.id);
   if (!trip) throw Object.assign(new Error('Trip not found'), { status: 404 });
+
+  const scope = await getDriverScope(req.user);
+  if (scope.isDriver && String(trip.driver) !== String(scope.driverId || '')) {
+    throw Object.assign(new Error('Access denied: drivers can only update their own trips'), { status: 403 });
+  }
 
   if (FINISHED_STATUSES.has(trip.status) && nextStatus !== trip.status) {
     throw Object.assign(new Error(`Cannot change status of a ${trip.status} trip`), { status: 409 });

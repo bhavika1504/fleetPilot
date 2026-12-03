@@ -3,6 +3,7 @@ import { CommonModule } from '@angular/common';
 import { RouterModule } from '@angular/router';
 import { FormsModule } from '@angular/forms';
 import { VehiclesService, Vehicle } from '../../../core/services/vehicles.service';
+import { AuthService } from '../../../core/services/auth.service';
 
 @Component({
   selector: 'app-vehicle-list',
@@ -13,10 +14,10 @@ import { VehiclesService, Vehicle } from '../../../core/services/vehicles.servic
       <!-- Page Header -->
       <div class="page-header">
         <div>
-          <h1 class="page-title">Vehicles</h1>
-          <p class="page-subtitle">Manage your fleet vehicles</p>
+          <h1 class="page-title">{{ canManage ? 'Vehicles' : 'My Vehicle' }}</h1>
+          <p class="page-subtitle">{{ canManage ? 'Manage your fleet vehicles' : 'Your registered vehicle details' }}</p>
         </div>
-        <button class="btn btn-primary" routerLink="/vehicles/new">
+        <button *ngIf="canManage" class="btn btn-primary" routerLink="/vehicles/new">
           <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="M19 13h-6v6h-2v-6H5v-2h6V5h2v6h6v2z"/></svg>
           Add Vehicle
         </button>
@@ -61,7 +62,7 @@ import { VehiclesService, Vehicle } from '../../../core/services/vehicles.servic
         <svg width="80" height="80" viewBox="0 0 24 24" fill="#d1d5db"><path d="M18.92 6.01C18.72 5.42 18.16 5 17.5 5h-11c-.66 0-1.21.42-1.42 1.01L3 12v8c0 .55.45 1 1 1h1c.55 0 1-.45 1-1v-1h12v1c0 .55.45 1 1 1h1c.55 0 1-.45 1-1v-8l-2.08-5.99zM6.85 7h10.29l1.08 3.11H5.77L6.85 7zM19 17H5v-5h14v5z"/><circle cx="7.5" cy="14.5" r="1.5"/><circle cx="16.5" cy="14.5" r="1.5"/></svg>
         <h3>{{ searchQuery || statusFilter ? 'No vehicles match your search' : 'No vehicles yet' }}</h3>
         <p>{{ searchQuery || statusFilter ? 'Try adjusting your filters.' : 'Add your first vehicle to get started.' }}</p>
-        <button class="btn btn-primary" routerLink="/vehicles/new" *ngIf="!searchQuery && !statusFilter">Add Vehicle</button>
+        <button *ngIf="canManage && !searchQuery && !statusFilter" class="btn btn-primary" routerLink="/vehicles/new">Add Vehicle</button>
       </div>
 
       <!-- Table -->
@@ -83,7 +84,7 @@ import { VehiclesService, Vehicle } from '../../../core/services/vehicles.servic
                 <th>Type</th>
                 <th>Fuel Type</th>
                 <th>Status</th>
-                <th class="actions-col">Actions</th>
+                <th *ngIf="canManage" class="actions-col">Actions</th>
               </tr>
             </thead>
             <tbody>
@@ -103,7 +104,7 @@ import { VehiclesService, Vehicle } from '../../../core/services/vehicles.servic
                     {{ formatStatus(vehicle.status) }}
                   </span>
                 </td>
-                <td class="actions-cell">
+                <td *ngIf="canManage" class="actions-cell">
                   <a [routerLink]="['/vehicles', vehicle._id, 'edit']" class="btn btn-icon btn-edit" title="Edit">
                     <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><path d="M3 17.25V21h3.75L17.81 9.94l-3.75-3.75L3 17.25zM20.71 7.04c.39-.39.39-1.02 0-1.41l-2.34-2.34c-.39-.39-1.02-.39-1.41 0l-1.83 1.83 3.75 3.75 1.83-1.83z"/></svg>
                   </a>
@@ -238,7 +239,14 @@ export class VehicleListComponent implements OnInit {
   vehicleToDelete: Vehicle | null = null;
   deleting = false;
 
-  constructor(private vehiclesService: VehiclesService) {}
+  constructor(
+    private vehiclesService: VehiclesService,
+    private authService: AuthService
+  ) {}
+
+  get canManage(): boolean {
+    return this.authService.hasRole(['admin', 'manager']);
+  }
 
   ngOnInit(): void {
     this.loadVehicles();

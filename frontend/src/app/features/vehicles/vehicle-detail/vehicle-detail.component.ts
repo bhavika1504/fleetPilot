@@ -2,6 +2,7 @@ import { Component, OnInit } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { ActivatedRoute, RouterModule } from '@angular/router';
 import { VehiclesService, Vehicle } from '../../../core/services/vehicles.service';
+import { AuthService } from '../../../core/services/auth.service';
 
 @Component({
   selector: 'app-vehicle-detail',
@@ -16,7 +17,7 @@ import { VehiclesService, Vehicle } from '../../../core/services/vehicles.servic
         </div>
         <div class="flex gap-3">
           <a routerLink="/vehicles" class="btn btn-secondary">Back to Vehicles</a>
-          <a *ngIf="vehicle" [routerLink]="['/vehicles', vehicle._id, 'edit']" class="btn btn-primary">Edit Vehicle</a>
+          <a *ngIf="vehicle && canManage" [routerLink]="['/vehicles', vehicle._id, 'edit']" class="btn btn-primary">Edit Vehicle</a>
         </div>
       </div>
 
@@ -82,8 +83,13 @@ export class VehicleDetailComponent implements OnInit {
 
   constructor(
     private route: ActivatedRoute,
-    private vehiclesService: VehiclesService
+    private vehiclesService: VehiclesService,
+    private authService: AuthService
   ) {}
+
+  get canManage(): boolean {
+    return this.authService.hasRole(['admin', 'manager']);
+  }
 
   ngOnInit(): void {
     const id = this.route.snapshot.paramMap.get('id');

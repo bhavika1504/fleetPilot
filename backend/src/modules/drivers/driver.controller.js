@@ -1,9 +1,16 @@
 const Driver = require('./driver.model');
 const Vehicle = require('../vehicles/vehicle.model');
 const { sendSuccess } = require('../../utils/apiResponse');
+const { getDriverScope } = require('../../utils/driverScope');
 
 async function list(req, res) {
+  const scope = await getDriverScope(req.user);
+  if (scope.isDriver && !scope.driverId) {
+    return sendSuccess(res, [], 'Drivers loaded');
+  }
+
   const query = {};
+  if (scope.isDriver) query._id = scope.driverId;
   if (req.query.status) query.status = req.query.status;
   const search = String(req.query.search || '').trim();
   if (search) {
@@ -32,6 +39,10 @@ async function create(req, res) {
 }
 
 async function get(req, res) {
+  const scope = await getDriverScope(req.user);
+  if (scope.isDriver && String(req.params.id) !== String(scope.driverId || '')) {
+    throw Object.assign(new Error('Access denied: drivers can only view their own profile'), { status: 403 });
+  }
   const driver = await Driver.findById(req.params.id).populate('assignedVehicle', 'registrationNumber plateNumber make model year status');
   if (!driver) throw Object.assign(new Error('Driver not found'), { status: 404 });
   return sendSuccess(res, driver);

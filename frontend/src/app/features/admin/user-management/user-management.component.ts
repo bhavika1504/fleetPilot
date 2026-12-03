@@ -79,9 +79,8 @@ import { UserRole } from '../../../core/models/user.model';
               <div class="form-group">
                 <label>Role *</label>
                 <select class="form-control" formControlName="role">
-                  <option value="admin">Admin</option>
-                  <option value="manager">Manager</option>
                   <option value="driver">Driver</option>
+                  <option value="admin">Admin</option>
                 </select>
               </div>
             </div>
@@ -127,8 +126,8 @@ import { UserRole } from '../../../core/models/user.model';
                   <select class="role-select" [ngModel]="user.role" [disabled]="isSelf(user)"
                     (ngModelChange)="changeRole(user, $event)">
                     <option value="admin">Admin</option>
-                    <option value="manager">Manager</option>
                     <option value="driver">Driver</option>
+                    <option *ngIf="user.role === 'manager'" value="manager" disabled>Manager (Legacy)</option>
                   </select>
                 </td>
                 <td>
@@ -252,7 +251,7 @@ export class UserManagementComponent implements OnInit {
       name: ['', Validators.required],
       email: ['', [Validators.required, Validators.email]],
       password: ['', [Validators.required, Validators.minLength(8)]],
-      role: ['manager', Validators.required]
+      role: ['driver', Validators.required]
     });
     this.loadInitial();
   }
@@ -321,7 +320,7 @@ export class UserManagementComponent implements OnInit {
         this.saving = false;
         if (res.success) {
           this.showAddForm = false;
-          this.addForm.reset({ name: '', email: '', password: '', role: 'manager' });
+          this.addForm.reset({ name: '', email: '', password: '', role: 'driver' });
           this.successMessage = 'User created.';
           this.loadInitial();
         }

@@ -23,7 +23,9 @@ function loadEnv() {
     mongoUri: process.env.MONGO_URI || 'mongodb://127.0.0.1:27017/fleetpilot',
     jwtSecret: process.env.JWT_SECRET || 'development-only-change-me',
     clientOrigins,
-    nodeEnv: process.env.NODE_ENV || 'development'
+    nodeEnv: process.env.NODE_ENV || 'development',
+    geminiApiKey: String(process.env.GEMINI_API_KEY || '').trim(),
+    geminiModel: String(process.env.GEMINI_MODEL || 'gemini-2.5-flash').trim()
   };
 }
 

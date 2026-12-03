@@ -1,6 +1,7 @@
 const Vehicle = require('./vehicle.model');
 const Driver = require('../drivers/driver.model');
 const { sendSuccess } = require('../../utils/apiResponse');
+const { getDriverScope } = require('../../utils/driverScope');
 
 function normalizeVehiclePayload(body = {}) {
   const payload = { ...body };
@@ -13,7 +14,13 @@ function normalizeVehiclePayload(body = {}) {
 }
 
 async function list(req, res) {
+  const scope = await getDriverScope(req.user);
+  if (scope.isDriver && scope.vehicleIds.length === 0) {
+    return sendSuccess(res, [], 'Vehicles loaded');
+  }
+
   const query = {};
+  if (scope.isDriver) query._id = { $in: scope.vehicleIds };
   if (req.query.status) query.status = req.query.status;
   const search = String(req.query.search || '').trim();
   if (search) {
@@ -42,6 +49,10 @@ async function create(req, res) {
 }
 
 async function get(req, res) {
+  const scope = await getDriverScope(req.user);
+  if (scope.isDriver && !scope.vehicleIds.includes(String(req.params.id))) {
+    throw Object.assign(new Error('Access denied: drivers can only view their own assigned vehicle'), { status: 403 });
+  }
   const v = await Vehicle.findById(req.params.id).populate('driver', 'name licenseNumber phone status');
   if (!v) throw Object.assign(new Error('Vehicle not found'), { status: 404 });
   return sendSuccess(res, v);

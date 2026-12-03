@@ -4,7 +4,7 @@ const userSchema = new mongoose.Schema({
   email: { type: String, required: true, unique: true, lowercase: true, trim: true },
   passwordHash: { type: String, required: true, select: false },
   phone: { type: String, trim: true },
-  role: { type: String, enum: ['admin', 'manager', 'driver'], default: 'manager' },
+  role: { type: String, enum: ['admin', 'manager', 'driver'], default: 'driver' },
   refreshTokenHash: { type: String, select: false },
   active: { type: Boolean, default: true }
 }, { timestamps: true });

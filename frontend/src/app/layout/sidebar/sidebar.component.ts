@@ -187,6 +187,15 @@ export class SidebarComponent {
   constructor(private authService: AuthService) {}
 
   get visibleNavItems(): NavItem[] {
-    return this.navItems.filter(item => !item.roles || this.authService.hasRole(item.roles));
+    const isDriver = this.authService.hasRole('driver');
+    return this.navItems
+      .filter(item => !item.roles || this.authService.hasRole(item.roles))
+      .map(item => {
+        if (!isDriver) return item;
+        if (item.route === '/vehicles') return { ...item, label: 'My Vehicle' };
+        if (item.route === '/drivers') return { ...item, label: 'My Profile' };
+        if (item.route === '/trips') return { ...item, label: 'My Trips' };
+        return item;
+      });
   }
 }

@@ -3,6 +3,7 @@ import { CommonModule } from '@angular/common';
 import { RouterModule } from '@angular/router';
 import { FormsModule } from '@angular/forms';
 import { ApiService } from '../../../core/services/api.service';
+import { AuthService } from '../../../core/services/auth.service';
 import { environment } from '../../../../environments/environment';
 import { Driver } from '../driver.model';
 
@@ -15,10 +16,10 @@ import { Driver } from '../driver.model';
       <!-- Page Header -->
       <div class="page-header">
         <div>
-          <h1 class="page-title">Drivers</h1>
-          <p class="page-subtitle">Manage your fleet drivers and vehicle assignments</p>
+          <h1 class="page-title">{{ canManage ? 'Drivers' : 'My Profile' }}</h1>
+          <p class="page-subtitle">{{ canManage ? 'Manage your fleet drivers and vehicle assignments' : 'Your driver profile, license, and assigned vehicle' }}</p>
         </div>
-        <button class="btn btn-primary" routerLink="/drivers/new">
+        <button *ngIf="canManage" class="btn btn-primary" routerLink="/drivers/new">
           <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="M19 13h-6v6h-2v-6H5v-2h6V5h2v6h6v2z"/></svg>
           Add Driver
         </button>
@@ -63,7 +64,7 @@ import { Driver } from '../driver.model';
         <svg width="80" height="80" viewBox="0 0 24 24" fill="#d1d5db"><path d="M12 12c2.21 0 4-1.79 4-4s-1.79-4-4-4-4 1.79-4 4 1.79 4 4 4zm0 2c-2.67 0-8 1.34-8 4v2h16v-2c0-2.66-5.33-4-8-4z"/></svg>
         <h3>{{ searchQuery || statusFilter ? 'No drivers match your search' : 'No drivers yet' }}</h3>
         <p>{{ searchQuery || statusFilter ? 'Try adjusting your filters.' : 'Add your first driver to get started.' }}</p>
-        <button class="btn btn-primary" routerLink="/drivers/new" *ngIf="!searchQuery && !statusFilter">Add Driver</button>
+        <button *ngIf="canManage && !searchQuery && !statusFilter" class="btn btn-primary" routerLink="/drivers/new">Add Driver</button>
       </div>
 
       <!-- Table -->
@@ -84,7 +85,7 @@ import { Driver } from '../driver.model';
                 <th>Phone</th>
                 <th>Status</th>
                 <th>Assigned Vehicle</th>
-                <th class="actions-col">Actions</th>
+                <th *ngIf="canManage" class="actions-col">Actions</th>
               </tr>
             </thead>
             <tbody>
@@ -112,7 +113,7 @@ import { Driver } from '../driver.model';
                     <span class="text-muted">Unassigned</span>
                   </ng-template>
                 </td>
-                <td class="actions-cell">
+                <td *ngIf="canManage" class="actions-cell">
                   <a [routerLink]="['/drivers', driver._id, 'assign']" class="btn btn-icon btn-assign" title="Assign Vehicle">
                     <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><path d="M18.92 6.01C18.72 5.42 18.16 5 17.5 5h-11c-.66 0-1.21.42-1.42 1.01L3 12v8c0 .55.45 1 1 1h1c.55 0 1-.45 1-1v-1h12v1c0 .55.45 1 1 1h1c.55 0 1-.45 1-1v-8l-2.08-5.99zM6.85 7h10.29l1.08 3.11H5.77L6.85 7zM19 17H5v-5h14v5z"/></svg>
                   </a>
@@ -250,7 +251,14 @@ export class DriverListComponent implements OnInit {
   driverToDelete: Driver | null = null;
   deleting = false;
 
-  constructor(private api: ApiService) {}
+  constructor(
+    private api: ApiService,
+    private authService: AuthService
+  ) {}
+
+  get canManage(): boolean {
+    return this.authService.hasRole(['admin', 'manager']);
+  }
 
   ngOnInit(): void {
     this.loadDrivers();

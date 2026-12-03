@@ -41,8 +41,13 @@ interface StrengthLevel {
           <h1 class="brand-name">FleetPilot</h1>
         </div>
 
-        <h2 class="form-title">Create your account</h2>
-        <p class="form-subtitle">Join FleetPilot and start managing your fleet</p>
+        <div class="header-row">
+          <div>
+            <h2 class="form-title">Driver Registration</h2>
+            <p class="form-subtitle">Create your driver account and register your vehicle</p>
+          </div>
+          <span class="role-pill">Driver Account</span>
+        </div>
 
         <div *ngIf="errorMessage" class="alert alert-danger">
           <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm1 15h-2v-2h2v2zm0-4h-2V7h2v6z"/></svg>
@@ -55,6 +60,9 @@ interface StrengthLevel {
         </div>
 
         <form [formGroup]="registerForm" (ngSubmit)="onSubmit()" novalidate>
+          <!-- Account Details -->
+          <div class="section-heading">Account Details</div>
+
           <div class="form-row">
             <div class="form-group">
               <label class="form-label">Full Name *</label>
@@ -67,85 +75,166 @@ interface StrengthLevel {
             </div>
 
             <div class="form-group">
-              <label class="form-label">Role *</label>
-              <select class="form-control" [class.is-invalid]="isFieldInvalid('role')" formControlName="role">
-                <option value="">Select role</option>
-                <option value="manager">Manager</option>
-                <option value="driver">Driver</option>
-              </select>
-              <div class="invalid-feedback" *ngIf="isFieldInvalid('role')">Role is required.</div>
+              <label class="form-label">Phone (optional)</label>
+              <input type="tel" class="form-control" formControlName="phone"
+                placeholder="+91 98765 43210" autocomplete="tel"/>
             </div>
           </div>
 
           <div class="form-group">
             <label class="form-label">Email address *</label>
             <input type="email" class="form-control" [class.is-invalid]="isFieldInvalid('email')"
-              formControlName="email" placeholder="you@example.com" autocomplete="email"/>
+              formControlName="email" placeholder="driver@example.com" autocomplete="email"/>
             <div class="invalid-feedback" *ngIf="isFieldInvalid('email')">
               <span *ngIf="registerForm.get('email')?.errors?.['required']">Email is required.</span>
               <span *ngIf="registerForm.get('email')?.errors?.['email']">Please enter a valid email address.</span>
             </div>
           </div>
 
-          <div class="form-group">
-            <label class="form-label">Phone (optional)</label>
-            <input type="tel" class="form-control" formControlName="phone"
-              placeholder="+1 (555) 000-0000" autocomplete="tel"/>
-          </div>
-
-          <div class="form-group">
-            <label class="form-label">Password *</label>
-            <div class="input-group">
-              <input [type]="showPassword ? 'text' : 'password'" class="form-control"
-                [class.is-invalid]="isFieldInvalid('password')"
-                formControlName="password" placeholder="Min 8 characters"
-                autocomplete="new-password" (input)="onPasswordInput()"/>
-              <button type="button" class="input-addon" (click)="showPassword = !showPassword">
-                <svg *ngIf="!showPassword" width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><path d="M12 4.5C7 4.5 2.73 7.61 1 12c1.73 4.39 6 7.5 11 7.5s9.27-3.11 11-7.5c-1.73-4.39-6-7.5-11-7.5zM12 17c-2.76 0-5-2.24-5-5s2.24-5 5-5 5 2.24 5 5-2.24 5-5 5zm0-8c-1.66 0-3 1.34-3 3s1.34 3 3 3 3-1.34 3-3-1.34-3-3-3z"/></svg>
-                <svg *ngIf="showPassword" width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><path d="M12 7c2.76 0 5 2.24 5 5 0 .65-.13 1.26-.36 1.83l2.92 2.92c1.51-1.26 2.7-2.89 3.43-4.75-1.73-4.39-6-7.5-11-7.5-1.4 0-2.74.25-3.98.7l2.16 2.16C10.74 7.13 11.35 7 12 7zM2 4.27l2.28 2.28.46.46C3.08 8.3 1.78 10.02 1 12c1.73 4.39 6 7.5 11 7.5 1.55 0 3.03-.3 4.38-.84l.42.42L19.73 22 21 20.73 3.27 3 2 4.27zM7.53 9.8l1.55 1.55c-.05.21-.08.43-.08.65 0 1.66 1.34 3 3 3 .22 0 .44-.03.65-.08l1.55 1.55c-.67.33-1.41.53-2.2.53-2.76 0-5-2.24-5-5 0-.79.2-1.53.53-2.2zm4.31-.78l3.15 3.15.02-.16c0-1.66-1.34-3-3-3l-.17.01z"/></svg>
-              </button>
-            </div>
-            <div class="invalid-feedback" *ngIf="isFieldInvalid('password')">
-              <span *ngIf="registerForm.get('password')?.errors?.['required']">Password is required.</span>
-              <span *ngIf="registerForm.get('password')?.errors?.['minlength']">Password must be at least 8 characters.</span>
-            </div>
-
-            <!-- Password Strength Indicator -->
-            <div class="strength-meter" *ngIf="registerForm.get('password')?.value">
-              <div class="strength-bar">
-                <div class="strength-fill" [style.width]="passwordStrength.width" [style.background]="passwordStrength.color"></div>
+          <div class="form-row">
+            <div class="form-group">
+              <label class="form-label">Password *</label>
+              <div class="input-group">
+                <input [type]="showPassword ? 'text' : 'password'" class="form-control"
+                  [class.is-invalid]="isFieldInvalid('password')"
+                  formControlName="password" placeholder="Min 8 characters"
+                  autocomplete="new-password" (input)="onPasswordInput()"/>
+                <button type="button" class="input-addon" (click)="showPassword = !showPassword">
+                  <svg *ngIf="!showPassword" width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><path d="M12 4.5C7 4.5 2.73 7.61 1 12c1.73 4.39 6 7.5 11 7.5s9.27-3.11 11-7.5c-1.73-4.39-6-7.5-11-7.5zM12 17c-2.76 0-5-2.24-5-5s2.24-5 5-5 5 2.24 5 5-2.24 5-5 5zm0-8c-1.66 0-3 1.34-3 3s1.34 3 3 3 3-1.34 3-3-1.34-3-3-3z"/></svg>
+                  <svg *ngIf="showPassword" width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><path d="M12 7c2.76 0 5 2.24 5 5 0 .65-.13 1.26-.36 1.83l2.92 2.92c1.51-1.26 2.7-2.89 3.43-4.75-1.73-4.39-6-7.5-11-7.5-1.4 0-2.74.25-3.98.7l2.16 2.16C10.74 7.13 11.35 7 12 7zM2 4.27l2.28 2.28.46.46C3.08 8.3 1.78 10.02 1 12c1.73 4.39 6 7.5 11 7.5 1.55 0 3.03-.3 4.38-.84l.42.42L19.73 22 21 20.73 3.27 3 2 4.27zM7.53 9.8l1.55 1.55c-.05.21-.08.43-.08.65 0 1.66 1.34 3 3 3 .22 0 .44-.03.65-.08l1.55 1.55c-.67.33-1.41.53-2.2.53-2.76 0-5-2.24-5-5 0-.79.2-1.53.53-2.2zm4.31-.78l3.15 3.15.02-.16c0-1.66-1.34-3-3-3l-.17.01z"/></svg>
+                </button>
               </div>
-              <span class="strength-label" [style.color]="passwordStrength.color">{{ passwordStrength.label }}</span>
+              <div class="invalid-feedback" *ngIf="isFieldInvalid('password')">
+                <span *ngIf="registerForm.get('password')?.errors?.['required']">Password is required.</span>
+                <span *ngIf="registerForm.get('password')?.errors?.['minlength']">Password must be at least 8 characters.</span>
+              </div>
             </div>
-            <ul class="password-hints" *ngIf="registerForm.get('password')?.value">
-              <li [class.met]="hasLength">At least 8 characters</li>
-              <li [class.met]="hasUpper">Uppercase letter</li>
-              <li [class.met]="hasNumber">Number</li>
-              <li [class.met]="hasSpecial">Special character</li>
-            </ul>
+
+            <div class="form-group">
+              <label class="form-label">Confirm Password *</label>
+              <div class="input-group">
+                <input [type]="showConfirm ? 'text' : 'password'" class="form-control"
+                  [class.is-invalid]="isFieldInvalid('confirmPassword')"
+                  formControlName="confirmPassword" placeholder="Re-enter password"
+                  autocomplete="new-password"/>
+                <button type="button" class="input-addon" (click)="showConfirm = !showConfirm">
+                  <svg *ngIf="!showConfirm" width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><path d="M12 4.5C7 4.5 2.73 7.61 1 12c1.73 4.39 6 7.5 11 7.5s9.27-3.11 11-7.5c-1.73-4.39-6-7.5-11-7.5zM12 17c-2.76 0-5-2.24-5-5s2.24-5 5-5 5 2.24 5 5-2.24 5-5 5zm0-8c-1.66 0-3 1.34-3 3s1.34 3 3 3 3-1.34 3-3-1.34-3-3-3z"/></svg>
+                  <svg *ngIf="showConfirm" width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><path d="M12 7c2.76 0 5 2.24 5 5 0 .65-.13 1.26-.36 1.83l2.92 2.92c1.51-1.26 2.7-2.89 3.43-4.75-1.73-4.39-6-7.5-11-7.5-1.4 0-2.74.25-3.98.7l2.16 2.16C10.74 7.13 11.35 7 12 7zM2 4.27l2.28 2.28.46.46C3.08 8.3 1.78 10.02 1 12c1.73 4.39 6 7.5 11 7.5 1.55 0 3.03-.3 4.38-.84l.42.42L19.73 22 21 20.73 3.27 3 2 4.27zM7.53 9.8l1.55 1.55c-.05.21-.08.43-.08.65 0 1.66 1.34 3 3 3 .22 0 .44-.03.65-.08l1.55 1.55c-.67.33-1.41.53-2.2.53-2.76 0-5-2.24-5-5 0-.79.2-1.53.53-2.2zm4.31-.78l3.15 3.15.02-.16c0-1.66-1.34-3-3-3l-.17.01z"/></svg>
+                </button>
+              </div>
+              <div class="invalid-feedback" *ngIf="isFieldInvalid('confirmPassword')">
+                <span *ngIf="registerForm.get('confirmPassword')?.errors?.['required']">Please confirm your password.</span>
+                <span *ngIf="registerForm.get('confirmPassword')?.errors?.['passwordMismatch']">Passwords do not match.</span>
+              </div>
+            </div>
           </div>
 
-          <div class="form-group">
-            <label class="form-label">Confirm Password *</label>
-            <div class="input-group">
-              <input [type]="showConfirm ? 'text' : 'password'" class="form-control"
-                [class.is-invalid]="isFieldInvalid('confirmPassword')"
-                formControlName="confirmPassword" placeholder="Re-enter password"
-                autocomplete="new-password"/>
-              <button type="button" class="input-addon" (click)="showConfirm = !showConfirm">
-                <svg *ngIf="!showConfirm" width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><path d="M12 4.5C7 4.5 2.73 7.61 1 12c1.73 4.39 6 7.5 11 7.5s9.27-3.11 11-7.5c-1.73-4.39-6-7.5-11-7.5zM12 17c-2.76 0-5-2.24-5-5s2.24-5 5-5 5 2.24 5 5-2.24 5-5 5zm0-8c-1.66 0-3 1.34-3 3s1.34 3 3 3 3-1.34 3-3-1.34-3-3-3z"/></svg>
-                <svg *ngIf="showConfirm" width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><path d="M12 7c2.76 0 5 2.24 5 5 0 .65-.13 1.26-.36 1.83l2.92 2.92c1.51-1.26 2.7-2.89 3.43-4.75-1.73-4.39-6-7.5-11-7.5-1.4 0-2.74.25-3.98.7l2.16 2.16C10.74 7.13 11.35 7 12 7zM2 4.27l2.28 2.28.46.46C3.08 8.3 1.78 10.02 1 12c1.73 4.39 6 7.5 11 7.5 1.55 0 3.03-.3 4.38-.84l.42.42L19.73 22 21 20.73 3.27 3 2 4.27zM7.53 9.8l1.55 1.55c-.05.21-.08.43-.08.65 0 1.66 1.34 3 3 3 .22 0 .44-.03.65-.08l1.55 1.55c-.67.33-1.41.53-2.2.53-2.76 0-5-2.24-5-5 0-.79.2-1.53.53-2.2zm4.31-.78l3.15 3.15.02-.16c0-1.66-1.34-3-3-3l-.17.01z"/></svg>
-              </button>
+          <div class="strength-meter" *ngIf="registerForm.get('password')?.value">
+            <div class="strength-bar">
+              <div class="strength-fill" [style.width]="passwordStrength.width" [style.background]="passwordStrength.color"></div>
             </div>
-            <div class="invalid-feedback" *ngIf="isFieldInvalid('confirmPassword')">
-              <span *ngIf="registerForm.get('confirmPassword')?.errors?.['required']">Please confirm your password.</span>
-              <span *ngIf="registerForm.get('confirmPassword')?.errors?.['passwordMismatch']">Passwords do not match.</span>
+            <span class="strength-label" [style.color]="passwordStrength.color">{{ passwordStrength.label }}</span>
+          </div>
+          <ul class="password-hints" *ngIf="registerForm.get('password')?.value">
+            <li [class.met]="hasLength">At least 8 characters</li>
+            <li [class.met]="hasUpper">Uppercase letter</li>
+            <li [class.met]="hasNumber">Number</li>
+            <li [class.met]="hasSpecial">Special character</li>
+          </ul>
+
+          <!-- Driver & Vehicle Details -->
+          <div class="section-heading mt-section">Driver License &amp; Vehicle Details</div>
+
+          <div class="form-row">
+            <div class="form-group">
+              <label class="form-label">Driving License # *</label>
+              <input type="text" class="form-control uppercase-input" [class.is-invalid]="isFieldInvalid('licenseNumber')"
+                formControlName="licenseNumber" placeholder="MH12-2026-001234"/>
+              <div class="invalid-feedback" *ngIf="isFieldInvalid('licenseNumber')">
+                Driving license number is required.
+              </div>
+            </div>
+
+            <div class="form-group">
+              <label class="form-label">License Expiry Date *</label>
+              <input type="date" class="form-control" [class.is-invalid]="isFieldInvalid('licenseExpiry')"
+                formControlName="licenseExpiry"/>
+              <div class="invalid-feedback" *ngIf="isFieldInvalid('licenseExpiry')">
+                License expiry date is required.
+              </div>
+            </div>
+          </div>
+
+          <div class="form-row">
+            <div class="form-group">
+              <label class="form-label">Vehicle Type *</label>
+              <select class="form-control" [class.is-invalid]="isFieldInvalid('vehicleType')" formControlName="vehicleType">
+                <option value="truck">Truck</option>
+                <option value="van">Van</option>
+                <option value="pickup">Pickup</option>
+                <option value="trailer">Trailer</option>
+                <option value="car">Car</option>
+                <option value="bike">Bike / Two-Wheeler</option>
+                <option value="other">Other</option>
+              </select>
+            </div>
+
+            <div class="form-group">
+              <label class="form-label">Vehicle Plate / Reg # *</label>
+              <input type="text" class="form-control uppercase-input" [class.is-invalid]="isFieldInvalid('registrationNumber')"
+                formControlName="registrationNumber" placeholder="MH12AB1234"/>
+              <div class="invalid-feedback" *ngIf="isFieldInvalid('registrationNumber')">
+                Vehicle registration number is required.
+              </div>
+            </div>
+          </div>
+
+          <div class="form-row">
+            <div class="form-group">
+              <label class="form-label">Vehicle Make *</label>
+              <input type="text" class="form-control" [class.is-invalid]="isFieldInvalid('make')"
+                formControlName="make" placeholder="e.g. Tata, Ashok Leyland, Volvo"/>
+              <div class="invalid-feedback" *ngIf="isFieldInvalid('make')">
+                Vehicle make is required.
+              </div>
+            </div>
+
+            <div class="form-group">
+              <label class="form-label">Vehicle Model *</label>
+              <input type="text" class="form-control" [class.is-invalid]="isFieldInvalid('model')"
+                formControlName="model" placeholder="e.g. Prima, Ace, Dost"/>
+              <div class="invalid-feedback" *ngIf="isFieldInvalid('model')">
+                Vehicle model is required.
+              </div>
+            </div>
+          </div>
+
+          <div class="form-row form-row-3">
+            <div class="form-group">
+              <label class="form-label">Year</label>
+              <input type="number" class="form-control" formControlName="year" min="1950" max="2100" placeholder="2024"/>
+            </div>
+
+            <div class="form-group">
+              <label class="form-label">Fuel Type</label>
+              <select class="form-control" formControlName="fuelType">
+                <option value="diesel">Diesel</option>
+                <option value="petrol">Petrol</option>
+                <option value="cng">CNG</option>
+                <option value="electric">Electric</option>
+                <option value="hybrid">Hybrid</option>
+              </select>
+            </div>
+
+            <div class="form-group">
+              <label class="form-label">Odometer (km)</label>
+              <input type="number" class="form-control" formControlName="currentOdometer" min="0" placeholder="0"/>
             </div>
           </div>
 
           <button type="submit" class="btn btn-primary btn-full" [disabled]="loading">
             <span *ngIf="loading" class="spinner spinner-sm"></span>
-            <span>{{ loading ? 'Creating account...' : 'Create account' }}</span>
+            <span>{{ loading ? 'Creating driver account...' : 'Create Driver Account' }}</span>
           </button>
         </form>
 
@@ -169,9 +258,9 @@ interface StrengthLevel {
     .register-card {
       background: white;
       border-radius: 16px;
-      padding: 2.5rem;
+      padding: 2.25rem;
       width: 100%;
-      max-width: 500px;
+      max-width: 640px;
       box-shadow: 0 25px 50px rgba(0,0,0,0.3);
     }
 
@@ -179,7 +268,7 @@ interface StrengthLevel {
       display: flex;
       align-items: center;
       gap: 0.75rem;
-      margin-bottom: 1.5rem;
+      margin-bottom: 1.25rem;
     }
 
     .brand-name {
@@ -187,6 +276,24 @@ interface StrengthLevel {
       font-weight: 700;
       color: #1a2744;
       margin: 0;
+    }
+
+    .header-row {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 1rem;
+      margin-bottom: 1.25rem;
+    }
+
+    .role-pill {
+      padding: 0.25rem 0.75rem;
+      border-radius: 9999px;
+      background: #e0f2fe;
+      color: #0369a1;
+      font-size: 0.75rem;
+      font-weight: 600;
+      white-space: nowrap;
     }
 
     .form-title {
@@ -199,7 +306,22 @@ interface StrengthLevel {
     .form-subtitle {
       font-size: 0.875rem;
       color: #6b7280;
-      margin: 0 0 1.5rem;
+      margin: 0;
+    }
+
+    .section-heading {
+      font-size: 0.75rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: #475569;
+      border-bottom: 1px solid #e2e8f0;
+      padding-bottom: 0.4rem;
+      margin-bottom: 0.9rem;
+    }
+
+    .mt-section {
+      margin-top: 1.25rem;
     }
 
     .form-row {
@@ -208,19 +330,23 @@ interface StrengthLevel {
       gap: 1rem;
     }
 
-    .form-group { margin-bottom: 1.125rem; }
+    .form-row-3 {
+      grid-template-columns: 1fr 1fr 1fr;
+    }
+
+    .form-group { margin-bottom: 1rem; }
 
     .form-label {
       display: block;
-      font-size: 0.875rem;
+      font-size: 0.85rem;
       font-weight: 500;
       color: #374151;
-      margin-bottom: 0.375rem;
+      margin-bottom: 0.35rem;
     }
 
     .form-control {
       width: 100%;
-      padding: 0.625rem 0.875rem;
+      padding: 0.6rem 0.85rem;
       border: 1.5px solid #d1d5db;
       border-radius: 8px;
       font-size: 0.9rem;
@@ -231,6 +357,8 @@ interface StrengthLevel {
       outline: none;
       font-family: inherit;
     }
+
+    .uppercase-input { text-transform: uppercase; }
 
     .form-control:focus {
       border-color: #0ea5e9;
@@ -273,16 +401,16 @@ interface StrengthLevel {
     .input-addon:hover { background: #f3f4f6; color: #374151; }
 
     .invalid-feedback {
-      font-size: 0.8125rem;
+      font-size: 0.8rem;
       color: #ef4444;
-      margin-top: 0.375rem;
+      margin-top: 0.35rem;
     }
 
     .strength-meter {
       display: flex;
       align-items: center;
       gap: 0.75rem;
-      margin-top: 0.5rem;
+      margin-top: 0.25rem;
     }
 
     .strength-bar {
@@ -308,10 +436,10 @@ interface StrengthLevel {
     .password-hints {
       list-style: none;
       padding: 0;
-      margin: 0.5rem 0 0;
+      margin: 0.4rem 0 0;
       display: flex;
       flex-wrap: wrap;
-      gap: 0.375rem 1rem;
+      gap: 0.35rem 1rem;
     }
 
     .password-hints li {
@@ -322,26 +450,16 @@ interface StrengthLevel {
       gap: 0.25rem;
     }
 
-    .password-hints li::before {
-      content: '○';
-      font-size: 0.625rem;
-    }
-
-    .password-hints li.met {
-      color: #16a34a;
-    }
-
-    .password-hints li.met::before {
-      content: '●';
-      color: #16a34a;
-    }
+    .password-hints li::before { content: '○'; font-size: 0.625rem; }
+    .password-hints li.met { color: #16a34a; }
+    .password-hints li.met::before { content: '●'; color: #16a34a; }
 
     .btn {
       display: inline-flex;
       align-items: center;
       justify-content: center;
       gap: 0.5rem;
-      padding: 0.625rem 1.25rem;
+      padding: 0.65rem 1.25rem;
       border-radius: 8px;
       font-size: 0.9375rem;
       font-weight: 500;
@@ -391,8 +509,9 @@ interface StrengthLevel {
     .link-accent { color: #0ea5e9; font-weight: 500; text-decoration: none; }
     .link-accent:hover { text-decoration: underline; }
 
-    @media (max-width: 480px) {
-      .form-row { grid-template-columns: 1fr; }
+    @media (max-width: 600px) {
+      .form-row, .form-row-3 { grid-template-columns: 1fr; }
+      .header-row { flex-direction: column; }
     }
   `]
 })
@@ -422,7 +541,15 @@ export class RegisterComponent implements OnInit {
       phone: [''],
       password: ['', [Validators.required, Validators.minLength(8)]],
       confirmPassword: ['', Validators.required],
-      role: ['', Validators.required]
+      licenseNumber: ['', Validators.required],
+      licenseExpiry: ['', Validators.required],
+      vehicleType: ['truck', Validators.required],
+      registrationNumber: ['', Validators.required],
+      make: ['', Validators.required],
+      model: ['', Validators.required],
+      year: [new Date().getFullYear()],
+      fuelType: ['diesel'],
+      currentOdometer: [0]
     }, { validators: passwordMatchValidator });
   }
 
@@ -459,17 +586,33 @@ export class RegisterComponent implements OnInit {
     this.errorMessage = '';
     this.successMessage = '';
 
-    const { name, email, phone, password, role } = this.registerForm.value;
-    const payload: any = { name, email, password, role };
-    if (phone) payload.phone = phone;
+    const v = this.registerForm.value;
+    const payload: Record<string, unknown> = {
+      name: v.name,
+      email: v.email,
+      password: v.password,
+      role: 'driver',
+      licenseNumber: String(v.licenseNumber || '').trim().toUpperCase(),
+      licenseExpiry: v.licenseExpiry,
+      vehicle: {
+        type: v.vehicleType || 'truck',
+        registrationNumber: String(v.registrationNumber || '').trim().toUpperCase(),
+        make: String(v.make || '').trim(),
+        model: String(v.model || '').trim(),
+        year: v.year ? Number(v.year) : undefined,
+        fuelType: v.fuelType || 'diesel',
+        currentOdometer: v.currentOdometer ? Number(v.currentOdometer) : 0
+      }
+    };
+    if (v.phone) payload['phone'] = v.phone;
 
-    this.http.post<{ success: boolean; message: string; data: any }>(
+    this.http.post<{ success: boolean; message: string; data: unknown }>(
       `${environment.apiUrl}/api/auth/register`, payload
     ).subscribe({
       next: (res) => {
         this.loading = false;
         if (res.success) {
-          this.successMessage = 'Account created successfully! Redirecting to login...';
+          this.successMessage = 'Driver account & vehicle registered! Redirecting to login...';
           setTimeout(() => this.router.navigate(['/auth/login']), 1800);
         } else {
           this.errorMessage = res.message || 'Registration failed. Please try again.';

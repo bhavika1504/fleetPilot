@@ -9,6 +9,7 @@ import {
   MaintenanceStatus
 } from '../../../core/services/maintenance.service';
 import { VehiclesService, Vehicle } from '../../../core/services/vehicles.service';
+import { AuthService } from '../../../core/services/auth.service';
 
 @Component({
   selector: 'app-schedule',
@@ -19,9 +20,9 @@ import { VehiclesService, Vehicle } from '../../../core/services/vehicles.servic
       <div class="page-header">
         <div>
           <h1 class="page-title">Maintenance</h1>
-          <p class="page-subtitle">Schedule vehicle servicing and track overdue items</p>
+          <p class="page-subtitle">{{ canManage ? 'Schedule vehicle servicing and track overdue items' : 'Service schedule for your assigned vehicle' }}</p>
         </div>
-        <button type="button" class="btn btn-primary" (click)="toggleForm()">
+        <button *ngIf="canManage" type="button" class="btn btn-primary" (click)="toggleForm()">
           <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="M19 13h-6v6h-2v-6H5v-2h6V5h2v6h6v2z"/></svg>
           {{ showForm ? 'Close Form' : 'Schedule Maintenance' }}
         </button>
@@ -138,7 +139,7 @@ import { VehiclesService, Vehicle } from '../../../core/services/vehicles.servic
                 <th>Scheduled Date</th>
                 <th>Cost</th>
                 <th>Status</th>
-                <th class="actions-col">Actions</th>
+                <th *ngIf="canManage" class="actions-col">Actions</th>
               </tr>
             </thead>
             <tbody>
@@ -156,7 +157,7 @@ import { VehiclesService, Vehicle } from '../../../core/services/vehicles.servic
                     {{ formatText(rec.status) }}
                   </span>
                 </td>
-                <td class="actions-cell">
+                <td *ngIf="canManage" class="actions-cell">
                   <button *ngIf="rec.status === 'scheduled'" type="button" class="btn btn-primary btn-sm"
                     (click)="changeStatus(rec, 'in_progress')" [disabled]="updatingId === rec._id">
                     Start
@@ -218,8 +219,13 @@ export class ScheduleComponent implements OnInit {
   constructor(
     private fb: FormBuilder,
     private maintenanceService: MaintenanceService,
-    private vehiclesService: VehiclesService
+    private vehiclesService: VehiclesService,
+    private authService: AuthService
   ) {}
+
+  get canManage(): boolean {
+    return this.authService.hasRole(['admin', 'manager']);
+  }
 
   ngOnInit(): void {
     this.form = this.fb.group({

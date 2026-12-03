@@ -3,6 +3,7 @@ import { CommonModule } from '@angular/common';
 import { RouterModule } from '@angular/router';
 import { FormsModule } from '@angular/forms';
 import { TripsService, Trip, TripDriverRef, TripVehicleRef, TripStatus } from '../../../core/services/trips.service';
+import { AuthService } from '../../../core/services/auth.service';
 
 interface StatusTab {
   label: string;
@@ -17,10 +18,10 @@ interface StatusTab {
     <div class="page-container">
       <div class="page-header">
         <div>
-          <h1 class="page-title">Trips</h1>
-          <p class="page-subtitle">Schedule, track, and manage fleet trips</p>
+          <h1 class="page-title">{{ canManage ? 'Trips' : 'My Trips' }}</h1>
+          <p class="page-subtitle">{{ canManage ? 'Schedule, track, and manage fleet trips' : 'View and update your assigned trips' }}</p>
         </div>
-        <button class="btn btn-primary" routerLink="/trips/new">
+        <button *ngIf="canManage" class="btn btn-primary" routerLink="/trips/new">
           <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="M19 13h-6v6h-2v-6H5v-2h6V5h2v6h6v2z"/></svg>
           Add Trip
         </button>
@@ -67,7 +68,7 @@ interface StatusTab {
       <div class="empty-state" *ngIf="!loading && !errorMessage && filteredTrips.length === 0">
         <h3>{{ searchQuery || statusFilter ? 'No trips match your filters' : 'No trips scheduled yet' }}</h3>
         <p>{{ searchQuery || statusFilter ? 'Try switching tabs or clearing your search.' : 'Create your first trip to assign a driver and vehicle.' }}</p>
-        <button class="btn btn-primary" routerLink="/trips/new" *ngIf="!searchQuery && !statusFilter">Add Trip</button>
+        <button *ngIf="canManage && !searchQuery && !statusFilter" class="btn btn-primary" routerLink="/trips/new">Add Trip</button>
       </div>
 
       <!-- Table -->
@@ -109,10 +110,10 @@ interface StatusTab {
                   <a [routerLink]="['/trips', trip._id]" class="btn btn-icon btn-view" title="View Details">
                     <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><path d="M12 4.5C7 4.5 2.73 7.61 1 12c1.73 4.39 6 7.5 11 7.5s9.27-3.11 11-7.5c-1.73-4.39-6-7.5-11-7.5zM12 17c-2.76 0-5-2.24-5-5s2.24-5 5-5 5 2.24 5 5-2.24 5-5 5zm0-8c-1.66 0-3 1.34-3 3s1.34 3 3 3 3-1.34 3-3-1.34-3-3-3z"/></svg>
                   </a>
-                  <a [routerLink]="['/trips', trip._id, 'edit']" class="btn btn-icon btn-edit" title="Edit">
+                  <a *ngIf="canManage" [routerLink]="['/trips', trip._id, 'edit']" class="btn btn-icon btn-edit" title="Edit">
                     <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><path d="M3 17.25V21h3.75L17.81 9.94l-3.75-3.75L3 17.25zM20.71 7.04c.39-.39.39-1.02 0-1.41l-2.34-2.34c-.39-.39-1.02-.39-1.41 0l-1.83 1.83 3.75 3.75 1.83-1.83z"/></svg>
                   </a>
-                  <button class="btn btn-icon btn-delete" title="Delete" (click)="deleteTrip(trip)">
+                  <button *ngIf="canManage" class="btn btn-icon btn-delete" title="Delete" (click)="deleteTrip(trip)">
                     <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><path d="M6 19c0 1.1.9 2 2 2h8c1.1 0 2-.9 2-2V7H6v12zM19 4h-3.5l-1-1h-5l-1 1H5v2h14V4z"/></svg>
                   </button>
                 </td>
@@ -248,7 +249,14 @@ export class TripListComponent implements OnInit {
   tripToDelete: Trip | null = null;
   deleting = false;
 
-  constructor(private tripsService: TripsService) {}
+  constructor(
+    private tripsService: TripsService,
+    private authService: AuthService
+  ) {}
+
+  get canManage(): boolean {
+    return this.authService.hasRole(['admin', 'manager']);
+  }
 
   ngOnInit(): void {
     this.loadTrips();

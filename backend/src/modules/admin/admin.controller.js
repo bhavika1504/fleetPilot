@@ -6,7 +6,7 @@ const Trip = require('../trips/trip.model');
 const Maintenance = require('../maintenance/maintenance.model');
 const { sendSuccess } = require('../../utils/apiResponse');
 
-const VALID_ROLES = ['admin', 'manager', 'driver'];
+const VALID_ROLES = ['admin', 'driver'];
 
 function publicUser(user) {
   return {
@@ -41,7 +41,7 @@ async function createUser(req, res) {
   if (!name || !email || !password || String(password).length < 8) {
     throw Object.assign(new Error('Name, valid email, and password (at least 8 characters) are required'), { status: 422 });
   }
-  const normalizedRole = role || 'manager';
+  const normalizedRole = role || 'driver';
   if (!VALID_ROLES.includes(normalizedRole)) {
     throw Object.assign(new Error('Invalid role'), { status: 422 });
   }
