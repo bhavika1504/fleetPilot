@@ -367,9 +367,13 @@ export class LoginComponent implements OnInit {
       rememberMe: [false]
     });
 
-    // If already logged in, redirect
-    if (localStorage.getItem('fp_access_token')) {
+    // If already logged in with a valid session, redirect; otherwise clear orphan tokens
+    if (this.authService.isAuthenticated()) {
       this.router.navigate(['/dashboard']);
+    } else if (localStorage.getItem('fp_access_token')) {
+      localStorage.removeItem('fp_access_token');
+      localStorage.removeItem('fp_refresh_token');
+      localStorage.removeItem('fp_user');
     }
   }
 

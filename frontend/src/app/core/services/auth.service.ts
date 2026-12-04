@@ -25,8 +25,18 @@ export class AuthService {
   private loadUserFromStorage(): User | null {
     try {
       const raw = localStorage.getItem(USER_KEY);
-      return raw ? JSON.parse(raw) : null;
+      const token = localStorage.getItem(ACCESS_TOKEN_KEY);
+      if (!raw || !token) {
+        localStorage.removeItem(ACCESS_TOKEN_KEY);
+        localStorage.removeItem(REFRESH_TOKEN_KEY);
+        localStorage.removeItem(USER_KEY);
+        return null;
+      }
+      return JSON.parse(raw);
     } catch {
+      localStorage.removeItem(ACCESS_TOKEN_KEY);
+      localStorage.removeItem(REFRESH_TOKEN_KEY);
+      localStorage.removeItem(USER_KEY);
       return null;
     }
   }
