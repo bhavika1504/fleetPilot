@@ -27,7 +27,7 @@ interface NavItem {
       </div>
 
       <nav class="sidebar-nav" aria-label="Primary navigation">
-        <a *ngFor="let item of visibleNavItems"
+        <a *ngFor="let item of visibleNavItems; trackBy: trackByRoute"
            [routerLink]="item.route"
            routerLinkActive="active"
            [routerLinkActiveOptions]="{ exact: !!item.exact }"
@@ -170,7 +170,7 @@ export class SidebarComponent {
   @Input() mobileOpen = false;
   @Output() closeMobile = new EventEmitter<void>();
 
-  readonly navItems: NavItem[] = [
+  private readonly baseNavItems: NavItem[] = [
     { label: 'Dashboard', route: '/dashboard', short: 'DB', exact: true },
     { label: 'Vehicles', route: '/vehicles', short: 'VH' },
     { label: 'Drivers', route: '/drivers', short: 'DR' },
@@ -180,22 +180,30 @@ export class SidebarComponent {
     { label: 'Maintenance', route: '/maintenance', short: 'MN' },
     { label: 'Route Planner', route: '/route-planner', short: 'RP' },
     { label: 'Analytics', route: '/analytics', short: 'AN' },
-    { label: 'Notifications', route: '/notifications', short: 'NT' },
+    { label: 'Notifications', route: '/notifications', short: 'NT' }
+  ];
+
+  private readonly adminNavItems: NavItem[] = [
+    ...this.baseNavItems,
     { label: 'Admin', route: '/admin', short: 'AD', roles: ['admin'] }
   ];
+
+  private readonly driverNavItems: NavItem[] = this.baseNavItems.map(item => {
+    if (item.route === '/vehicles') return { ...item, label: 'My Vehicle' };
+    if (item.route === '/drivers') return { ...item, label: 'My Profile' };
+    if (item.route === '/trips') return { ...item, label: 'My Trips' };
+    return item;
+  });
 
   constructor(private authService: AuthService) {}
 
   get visibleNavItems(): NavItem[] {
-    const isDriver = this.authService.hasRole('driver');
-    return this.navItems
-      .filter(item => !item.roles || this.authService.hasRole(item.roles))
-      .map(item => {
-        if (!isDriver) return item;
-        if (item.route === '/vehicles') return { ...item, label: 'My Vehicle' };
-        if (item.route === '/drivers') return { ...item, label: 'My Profile' };
-        if (item.route === '/trips') return { ...item, label: 'My Trips' };
-        return item;
-      });
+    if (this.authService.hasRole('admin')) return this.adminNavItems;
+    if (this.authService.hasRole('driver')) return this.driverNavItems;
+    return this.baseNavItems;
+  }
+
+  trackByRoute(_index: number, item: NavItem): string {
+    return item.route;
   }
 }
